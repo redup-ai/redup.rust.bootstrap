@@ -10,12 +10,16 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 # Минимальная поддерживаемая версия компилятора.
 rust-version = "1.98"
 license = "MIT"
 repository = "https://github.com/redup-ai/redup.rust.bootstrap"
+
+# Общий список версий зависимостей. Крейт ссылается на него строкой `имя.workspace = true`.
+[workspace.dependencies]
+time = "0.3.55"
 
 # Правила для всех крейтов. Крейт подключает их строкой `[lints] workspace = true`.
 [workspace.lints.rust]

@@ -85,10 +85,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: test-${{ matrix.toolchain }}
-      # `--no-tests=warn` снять, когда в workspace появится первый тест: без тестов nextest
-      # завершается с ошибкой.
       - name: Тесты
-        run: cargo nextest run --workspace --all-features --locked --no-tests=warn
+        run: cargo nextest run --workspace --all-features --locked
       - name: Тесты в документации
         run: cargo test --workspace --doc --all-features --locked
 

@@ -1,0 +1,39 @@
+# Публикация на crates.io по тегу `v<версия>`: после зелёного CI на master. Версия workspace должна
+# равняться тегу. Токен — секрет `CARGO_REGISTRY_TOKEN` окружения `release`. Публикуются крейты
+# без пометки `publish = false`.
+name: Публикация
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  publish:
+    name: Публикация
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Версия равна тегу
+        run: |
+          versions=$(cargo metadata --no-deps --offline --format-version 1 | jq -r '.packages[].version' | sort -u)
+          if [[ "${GITHUB_REF_NAME}" != "v${versions}" ]]; then
+            echo "tag ${GITHUB_REF_NAME} does not match workspace version ${versions}" >&2
+            exit 1
+          fi
+      - name: Публикация
+        run: cargo publish --workspace --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

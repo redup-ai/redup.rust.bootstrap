@@ -1,12 +1,20 @@
 [package]
 name = "redup-primitives"
-description = "Типы-значения платформы: адрес службы, размер, длительность, отпечаток в 128 бит и форматирование для человека."
+description = "Типы-значения платформы: адрес службы, размер, длительность, отпечаток в 128 бит, момент времени и форматирование для человека."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+readme = "README.md"
+keywords = ["redup", "config", "grpc", "human-readable", "duration"]
+categories = ["rust-patterns", "value-formatting", "config"]
+
+[dependencies]
+time = { workspace = true }
+
+[dev-dependencies]
+proptest = "1.12.0"
 
 [lints]
 workspace = true

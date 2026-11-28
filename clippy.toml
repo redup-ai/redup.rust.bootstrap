@@ -1,0 +1,5 @@
+# Настройки статической проверки для всего workspace.
+
+# В тестах unwrap и expect разрешены: упавший тест — это и есть результат.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
