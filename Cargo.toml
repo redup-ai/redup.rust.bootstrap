@@ -1,0 +1,32 @@
+# Корневой манифест. Один Cargo workspace на всю платформу: общая версия, общие настройки
+# и общий список версий зависимостей.
+#
+# Крейты лежат в crates/. Крейт без реализации помечен `publish = false`; пометка снимается
+# вместе с первой реализацией. Шаблон участника, ни к чему не приведший, для Cargo — ошибка,
+# поэтому каталог эталонной службы добавляется в список одновременно с самим каталогом.
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+# Минимальная поддерживаемая версия компилятора.
+rust-version = "1.98"
+license = "MIT"
+repository = "https://github.com/redup-ai/redup.rust.bootstrap"
+
+# Правила для всех крейтов. Крейт подключает их строкой `[lints] workspace = true`.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+expect_used = "warn"

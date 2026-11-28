@@ -1,0 +1,24 @@
+# Состав зависимостей. Проверяется командой `cargo deny check` в CI.
+
+[graph]
+all-features = true
+
+# Опубликованные уязвимости зависимостей запрещены.
+[advisories]
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+# Список пополняется осознанно: лицензия добавляется вместе с зависимостью, которая её требует.
+# Пока в списке только лицензия самой платформы.
+allow = ["MIT"]
+
+# Несколько версий одной зависимости в дереве — предупреждение.
+[bans]
+multiple-versions = "warn"
+
+# Зависимости берутся только из crates.io: тот же источник использует сборка служб.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

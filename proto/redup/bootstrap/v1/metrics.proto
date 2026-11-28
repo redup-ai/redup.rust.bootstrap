@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package redup.bootstrap.v1;
+
+// Служба выдачи метрик инстанса.
+service Metrics {
+  // Получить все метрики инстанса текстом в формате Prometheus.
+  rpc GetMetrics(GetMetricsRequest) returns (GetMetricsResponse);
+}
+
+// Параметры запроса метрик.
+message GetMetricsRequest {}
+
+// Метрики инстанса.
+message GetMetricsResponse
+{
+  // Текст в формате Prometheus.
+  string text_body = 1;
+}

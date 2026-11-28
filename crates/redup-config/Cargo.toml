@@ -1,0 +1,12 @@
+[package]
+name = "redup-config"
+description = "Типизированная конфигурация: чтение из YAML и окружения, строгость, проверка и выгрузка с комментариями."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

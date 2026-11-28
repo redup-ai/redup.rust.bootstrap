@@ -1,0 +1,12 @@
+[package]
+name = "redup-primitives"
+description = "Типы-значения платформы: адрес службы, размер, длительность, отпечаток в 128 бит и форматирование для человека."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

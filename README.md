@@ -1,2 +1,62 @@
 # redup.rust.bootstrap
-Bootstrap framework for microservices in Rust
+
+Платформа для микросервисов и утилит на Rust: типизированная конфигурация, контракты gRPC из proto,
+запуск и жизненный цикл службы, наблюдаемость, командная строка.
+
+Служба на платформе встаёт в действующий контур без изменений окружения: пробы, чарты, ingress,
+дашборды, сбор журнала и утилита `bt` остаются прежними.
+
+## Состояние
+
+Проект в разработке, опубликованных версий нет. Сейчас в репозитории каркас workspace, контракты,
+эталоны форматов, документация и непрерывная интеграция. Крейты наполняются по этапам, каждый этап
+заканчивается публикацией версии.
+
+## Состав
+
+| Слой | Крейты |
+|---|---|
+| Примитивы | `redup-primitives`, `redup-abstractions`, `redup-config` |
+| Кодогенерация | `redup-stubgen`, `redup-stubgen-runtime` |
+| Командная строка | `redup-cliar`, `redup-cliar-mcp` |
+| Транспорт | `redup-bootstrap-grpc`, `redup-bootstrap-client` |
+| Ядро | `redup-bootstrap` |
+| Интеграции | `redup-bootstrap-rest`, `redup-bootstrap-auth`, `redup-bootstrap-mcp`, `redup-bootstrap-sql`, `redup-bootstrap-mq` |
+| Инструменты | `redup-bootstrap-testkit`, `redup-bootstrap-cli` (утилита `bt`) |
+
+Зависимости идут только сверху вниз: интеграции зависят от ядра, ядро от транспорта, транспорт
+от примитивов.
+
+## Документация
+
+| Документ | О чём |
+|---|---|
+| [Архитектура](docs/architecture.md) | Как устроена платформа и почему так |
+| [Принципы и конвенции](docs/conventions.md) | По каким правилам пишется код, контракты и документация |
+| [Контракты](proto/README.md) | Службы `Info`, `Control`, `Metrics`, `Health` |
+| [Эталоны](contracts/README.md) | Внешние форматы: журнал, метрики, тело ошибки |
+
+Документация написана на русском языке, сообщения журнала и ошибок — на английском.
+
+## Разработка
+
+Нужен Rust 1.98 или новее.
+
+```sh
+cargo build --workspace          # сборка
+cargo fmt --all --check          # форматирование
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace           # тесты
+cargo doc --workspace --no-deps  # документация API
+scripts/check-repo.sh            # формулировки, ссылки и объём документации
+```
+
+Работа идёт в ветке `dev`, релизы выходят из `master`.
+
+## Лицензия
+
+[MIT](LICENSE)
+
+---
+
+*English.* redup.rust.bootstrap is a platform for microservices and command-line tools in Rust: typed configuration, gRPC contracts from proto, service lifetime and health, observability. The project is under development and no crates are published yet. Documentation is written in Russian. MIT license.

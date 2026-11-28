@@ -1,0 +1,232 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/wrappers.proto";
+
+package redup.bootstrap.v1;
+
+// Служба управления инстансом.
+service Control {
+  // Остановить инстанс.
+  rpc Halt(HaltCommand) returns (google.protobuf.Empty);
+  // Открыть исходящий поток сообщений журнала.
+  rpc ConsumeLogs(ConsumeLogsParams) returns (stream LogMessage);
+  // Изменить настройки журнала.
+  rpc ChangeGlobalLogging(ChangeGlobalLoggingCommand) returns (google.protobuf.Empty);
+  // Диагностика памяти инстанса.
+  rpc MemoryDiagnostics(MemoryDiagnosticsRequest) returns (MemoryInfo);
+  // Последние запросы, пришедшие на методы инстанса.
+  rpc DumpRequests(DumpFilter) returns (stream DumpedRequest);
+  // Проверка прохождения трафика: возвращает заданный объём данных.
+  rpc NetworkTrafficDiagnostics(NetworkTrafficRequest) returns (NetworkTrafficResponse);
+  // Проверка прохождения запроса по цепочке адресов.
+  rpc NetworkRequestDiagnostics(NetworkRequestRequest) returns (NetworkRequestResponse);
+}
+
+// Команда остановки инстанса.
+message HaltCommand {
+  // Задержка перед остановкой. Если не задана, остановка без задержки.
+  optional google.protobuf.Duration delay = 1;
+  // Сообщение, которое будет записано в журнал при остановке.
+  google.protobuf.StringValue message = 2;
+  // Останавливать без ожидания завершения текущей работы.
+  bool fail_fast = 3;
+  // Создать угрозу исчерпания памяти, чтобы процесс был остановлен операционной системой.
+  // Несовместимо с fail_fast. Требует включённого режима в конфигурации и запуска в контейнере.
+  bool inflate_memory = 4;
+}
+
+// Параметры потока сообщений журнала.
+message ConsumeLogsParams {
+  // Минимальный уровень: сообщения ниже не передаются.
+  LogLevel min_log_level = 1;
+}
+
+// Одно сообщение журнала.
+message LogMessage {
+  // Момент записи в UTC.
+  google.protobuf.Timestamp timestamp = 1;
+  // Уровень. Любой, кроме UNSPECIFIED.
+  LogLevel level = 2;
+  // Текст сообщения.
+  string message = 3;
+  // Идентификатор корреляции. Обычно GUID, но не обязательно.
+  google.protobuf.StringValue correlation_id = 4;
+  // Текст ошибки вместе со стеком.
+  google.protobuf.StringValue exception = 5;
+}
+
+// Уровень сообщения журнала.
+enum LogLevel {
+  UNSPECIFIED = 0;
+  TRACE = 1;
+  DEBUG = 2;
+  INFO = 3;
+  WARN = 4;
+  ERROR = 5;
+  FATAL = 6;
+}
+
+// Команда изменения настроек журнала.
+message ChangeGlobalLoggingCommand {
+  // Уровень. Если UNSPECIFIED, уровень не меняется.
+  LogLevel level = 1;
+  // Формат журнала: auto, human, json или file. Если не задан, формат не меняется.
+  google.protobuf.StringValue template = 2;
+}
+
+// Запрос диагностики памяти.
+message MemoryDiagnosticsRequest {
+  // Попросить распределителя освободить неиспользуемую память перед диагностикой.
+  bool collect = 1;
+}
+
+// Состояние памяти процесса.
+message MemoryInfo {
+  // Полный объём памяти, занятый процессом.
+  uint64 working_set = 1;
+  // Память под управлением сборщика мусора. 0, если его нет.
+  uint64 gc_memory = 2;
+  // Число закреплённых объектов. 0, если показатель неприменим.
+  uint32 pinned_objects_count = 3;
+  // Число объектов, ожидающих финализации. 0, если показатель неприменим.
+  uint32 finalization_pending_count = 4;
+  // Доля времени, когда процесс был остановлен сборщиком мусора. 0, если показатель неприменим.
+  float pause_time_ratio = 5;
+  // Размеры поколений малой кучи объектов. Пусто, если показатель неприменим.
+  repeated uint64 small_object_heap_generations = 6;
+  // Размер кучи больших объектов. 0, если показатель неприменим.
+  uint64 large_object_heap = 7;
+  // Размер кучи закреплённых объектов. 0, если показатель неприменим.
+  uint64 pinned_object_heap = 8;
+  // Результат освобождения памяти в рамках текущего запроса. Отсутствует, если оно не запрашивалось.
+  optional CollectResult current_collection = 9;
+
+  // Результат освобождения памяти.
+  message CollectResult {
+    // Объём освобождённой памяти.
+    int64 collected = 1;
+    // Длительность освобождения.
+    google.protobuf.Duration elapsed = 2;
+  }
+}
+
+// Фильтр запросов для выдачи.
+message DumpFilter {
+  // Имя метода: с именем службы или без. Если не задано, отбираются все методы.
+  google.protobuf.StringValue method = 2;
+  // Отбор по исходу запроса.
+  StatusFlags status_filter = 3;
+  // Отбор по имени ошибки без пространства имён.
+  // Применяется только вместе с отбором по ошибкам.
+  google.protobuf.StringValue exception_name = 4;
+  // Передавать тело запроса.
+  bool keep_request = 5;
+  // Передавать тело ответа.
+  bool keep_response = 6;
+  // Число записей, после которого поток завершается. Больше 0.
+  int32 limit = 8;
+
+  // [flag] Отбор по исходу запроса.
+  enum StatusFlags {
+    // Значение не задано. Передавать в запросе нельзя.
+    UNDEFINED = 0;
+    // Запрос завершился успешно.
+    SUCCESS = 1;
+    // Ошибка возникла внутри службы.
+    INTERNAL_EXCEPTION = 2;
+    // Ошибка пришла из вызова другой службы.
+    EXTERNAL_EXCEPTION = 4;
+    // Любая ошибка.
+    ALL_EXCEPTIONS = 6;
+    // Любой запрос.
+    ALL = 7;
+  }
+}
+
+// Запись об одном запросе.
+message DumpedRequest {
+  // Имя метода без имени службы.
+  string method = 1;
+  // Адрес вызывающей стороны.
+  string remote_address = 2;
+  // Запрос. Отсутствует, если тело не запрашивалось или это клиентский поток.
+  optional PackedMessage request = 3;
+  // Начало обработки.
+  google.protobuf.Timestamp start_date = 4;
+  // Ответ. Отсутствует, если тело не запрашивалось, произошла ошибка или это серверный поток.
+  optional PackedMessage response = 5;
+  // Конец обработки.
+  google.protobuf.Timestamp end_date = 6;
+  // Ошибка, возникшая при обработке.
+  optional ExceptionMessage exception = 7;
+
+  // Сообщение в исходной сериализации.
+  message PackedMessage {
+    // Полное имя типа, включая пакет.
+    string type = 1;
+    // Тело сообщения в сериализации protobuf.
+    bytes body = 2;
+  }
+
+  // Описание ошибки.
+  message ExceptionMessage {
+    // Имя типа ошибки, включая пространство имён. Пусто, если у ошибки нет имени типа.
+    string type = 2;
+    // Текст ошибки.
+    string message = 3;
+    // Стек ошибки.
+    google.protobuf.StringValue stack_trace = 4;
+    // Ошибка возникла внутри службы. Иначе пришла из вызова другой службы.
+    bool is_internal = 5;
+  }
+}
+
+// Запрос проверки трафика.
+message NetworkTrafficRequest {
+  // Входящая нагрузка.
+  bytes incoming_payload = 1;
+
+  // Свойства нагрузки в ответе. Если не заданы, ответ повторяет запрос.
+  optional PayloadProperties outgoing_payload = 2;
+
+  // Свойства нагрузки в ответе.
+  message PayloadProperties {
+    // Размер нагрузки.
+    uint32 size = 1;
+    // Истина — легко сжимаемые данные, ложь — случайные байты.
+    bool compressible = 2;
+  }
+}
+
+// Ответ проверки трафика.
+message NetworkTrafficResponse {
+  // Исходящая нагрузка.
+  bytes outgoing_payload = 1;
+}
+
+// Запрос проверки прохождения запроса.
+message NetworkRequestRequest {
+  // Цепочка адресов. Пустая — выполнить на текущем узле.
+  // Остальные параметры относятся к конечному узлу цепочки.
+  repeated string route = 1;
+  // Задержка между запросом и ответом.
+  optional google.protobuf.Duration delay = 2;
+  // Имя ошибки, которая возникает при обработке метода. Лучше полное имя:
+  // не все имена могут быть поддержаны.
+  google.protobuf.StringValue exception_type = 3;
+  // Текст, который вернёт конечный узел.
+  google.protobuf.StringValue echo_message = 4;
+  // Заголовки ответа конечного узла.
+  map<string, string> trails = 5;
+}
+
+// Ответ проверки прохождения запроса.
+message NetworkRequestResponse {
+  // Заголовки, дошедшие до конечного узла.
+  map<string, string> request_headers = 1;
+  // Крайний срок, дошедший до конечного узла.
+  google.protobuf.Timestamp dead_line = 2;
+}

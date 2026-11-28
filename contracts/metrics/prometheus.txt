@@ -1,0 +1,99 @@
+# TYPE build_info gauge
+build_info{bootstrap_version="0.1.0",version="1.0.0"} 1
+
+# TYPE dependency_state gauge
+# HELP dependency_state State of a dependency: 0=Pending, 1=Initializing, 2=Up, 3=Down
+dependency_state{dependency="storage@storage:4200",module="Trial"} 2
+# TYPE dependency_up gauge
+# HELP dependency_up Whether a dependency is usable: 1=Up, 0=otherwise
+dependency_up{dependency="storage@storage:4200",module="Trial"} 1
+
+# TYPE incoming_load_total counter
+incoming_load_total 8054
+# TYPE outgoing_load_total counter
+outgoing_load_total 7122
+# TYPE worker_load_total counter
+worker_load_total 0
+# TYPE load_total counter
+load_total 8054
+# TYPE service_load_total counter
+service_load_total 8054
+
+# TYPE load_average_optimal gauge
+load_average_optimal 1
+
+# TYPE incoming_load_average_1 gauge
+incoming_load_average_1 0.039944857358932495
+# TYPE incoming_load_average_5 gauge
+incoming_load_average_5 0.01926637999713421
+# TYPE incoming_load_average_15 gauge
+incoming_load_average_15 0.00795805174857378
+# TYPE outgoing_load_average_1 gauge
+outgoing_load_average_1 0.03401176631450653
+# TYPE outgoing_load_average_5 gauge
+outgoing_load_average_5 0.016928866505622864
+# TYPE outgoing_load_average_15 gauge
+outgoing_load_average_15 0.007024915423244238
+# TYPE worker_load_average_1 gauge
+worker_load_average_1 0
+# TYPE worker_load_average_5 gauge
+worker_load_average_5 0
+# TYPE worker_load_average_15 gauge
+worker_load_average_15 0
+
+# TYPE mem_working_set_bytes gauge
+mem_working_set_bytes 274563072
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 132.42
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 274563072
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1795815300
+
+# TYPE http_server_request_duration_seconds histogram
+# HELP http_server_request_duration_seconds Duration of HTTP server requests.
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.001"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.003"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.01"} 38
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.03"} 141
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.1"} 202
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.3"} 217
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="1"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="3"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="10"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="30"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="100"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="300"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="1000"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="+Inf"} 219
+http_server_request_duration_seconds_sum{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http"} 16.5301
+http_server_request_duration_seconds_count{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http"} 219
+
+# TYPE grpc_server_started_total counter
+grpc_server_started_total{grpc_type="unary"} 507
+# TYPE grpc_server_handled_total counter
+# HELP grpc_server_handled_total Число завершённых входящих gRPC-вызовов по методам и кодам завершения.
+grpc_server_handled_total{grpc_code="OK",grpc_method="/grpc.health.v1.Health/Check"} 134
+grpc_server_handled_total{grpc_code="OK",grpc_method="/redup.bootstrap.v1.Metrics/GetMetrics"} 1
+grpc_server_handled_total{grpc_code="OK",grpc_method="/trial.v1.Trial/Call"} 219
+grpc_server_handled_total{grpc_code="Unavailable",grpc_method="/trial.v1.Trial/Fetch"} 3
+
+# TYPE rest_call histogram
+rest_call_bucket{le="0"} 7
+rest_call_bucket{le="5"} 8
+rest_call_bucket{le="10"} 8
+rest_call_bucket{le="25"} 9
+rest_call_bucket{le="50"} 9
+rest_call_bucket{le="75"} 9
+rest_call_bucket{le="100"} 9
+rest_call_bucket{le="250"} 9
+rest_call_bucket{le="500"} 9
+rest_call_bucket{le="750"} 9
+rest_call_bucket{le="1000"} 9
+rest_call_bucket{le="2500"} 9
+rest_call_bucket{le="5000"} 9
+rest_call_bucket{le="7500"} 9
+rest_call_bucket{le="10000"} 9
+rest_call_bucket{le="+Inf"} 9
+rest_call_sum 24
+rest_call_count 9

@@ -1,0 +1,114 @@
+# Непрерывная интеграция: каждый запрос на слияние и каждая отправка в dev и master.
+name: CI
+
+on:
+  push:
+    branches: [dev, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  repository:
+    name: Репозиторий
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Форматирование
+        run: cargo fmt --all --check
+      - name: Формулировки, ссылки и объём документации
+        run: scripts/check-repo.sh
+
+  clippy:
+    name: Статическая проверка (${{ matrix.toolchain }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, '1.98.0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@${{ matrix.toolchain }}
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: clippy-${{ matrix.toolchain }}
+      - name: Clippy со всеми возможностями сборки
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+
+  build:
+    name: Сборка
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: build
+      - name: Сборка с возможностями по умолчанию
+        run: cargo build --workspace --locked
+      - name: Сборка со всеми возможностями
+        run: cargo build --workspace --all-features --locked
+
+  test:
+    name: Тесты (${{ matrix.toolchain }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [stable, '1.98.0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@${{ matrix.toolchain }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test-${{ matrix.toolchain }}
+      # `--no-tests=warn` снять, когда в workspace появится первый тест: без тестов nextest
+      # завершается с ошибкой.
+      - name: Тесты
+        run: cargo nextest run --workspace --all-features --locked --no-tests=warn
+      - name: Тесты в документации
+        run: cargo test --workspace --doc --all-features --locked
+
+  doc:
+    name: Документация API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: doc
+      - name: Сборка rustdoc
+        run: cargo doc --workspace --no-deps --all-features --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  dependencies:
+    name: Состав зависимостей
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+      - name: Лицензии, уязвимости и источники
+        run: cargo deny --locked check

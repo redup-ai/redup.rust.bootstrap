@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "google/api/annotations.proto";
+
+package redup.bootstrap.v1;
+
+// Служба сведений об инстансе.
+service Info {
+  // Получить состояние инстанса со всеми его модулями.
+  rpc Explain(google.protobuf.Empty) returns (InstanceInfo) {
+    option (google.api.http) = { get: "/bootstrap/info/explain" };
+  }
+}
+
+// Текущее состояние процесса.
+message InstanceInfo
+{
+  // Сведения о платформе, на которой работает инстанс.
+  BootstrapInfo bootstrap = 1;
+  // Сведения о модулях инстанса.
+  repeated ModuleInfo modules = 2;
+  // Использованные конфигурации: имя и текст со скрытыми секретами.
+  map<string,string> configs = 3;
+  // [guid] Уникальный идентификатор инстанса.
+  string instance_id = 4;
+  // Средняя входящая нагрузка. Отсутствует, если нагрузка не измеряется.
+  optional LoadAverageInfo incoming_load_average = 5;
+  // Средняя исходящая нагрузка.
+  optional LoadAverageInfo outgoing_load_average = 6;
+  // Средняя нагрузка фоновой работы.
+  optional LoadAverageInfo work_load_average = 7;
+
+  // Сведения о модуле.
+  message ModuleInfo
+  {
+    // Имя модуля.
+    string name = 1;
+    // Полная версия модуля.
+    string version = 2;
+    // Момент сборки.
+    google.protobuf.Timestamp build_time = 3;
+    // Ответственные за модуль.
+    repeated string maintainers = 4;
+    // Тип модуля.
+    ModuleType type = 5;
+    // Полные имена gRPC-служб модуля.
+    repeated string exposed_grpc_services = 6;
+    // REST-пути модуля.
+    repeated string exposed_rest_endpoints = 7;
+    // Сообщения модуля: предупреждения и проблемы.
+    repeated string problems = 8;
+    // Имена использованных конфигураций.
+    repeated string used_config_names = 9;
+    // Число запросов, выполняемых модулем сейчас, суммарно по всем gRPC-службам.
+    int32 running_requests = 10;
+    // Справочные сведения модуля: соединения, потребители, пулы, счётчики.
+    map<string,string> details = 11;
+
+    // [flag] Тип модуля.
+    enum ModuleType
+    {
+      // Не задан.
+      UNSPECIFIED = 0;
+      // gRPC-служба.
+      GRPC_SERVICE = 1;
+      // REST-служба.
+      REST_SERVICE = 2;
+      // Обработчик очереди.
+      QUEUE_WORKER = 4;
+      // gRPC- и REST-служба: методы gRPC доступны по HTTP.
+      GRPC_AND_REST_SERVICE = 3;
+      // gRPC-служба и обработчик очереди.
+      GRPC_AND_QUEUE_SERVICE = 5;
+      // REST-служба и обработчик очереди.
+      REST_AND_QUEUE_SERVICE = 6;
+      // gRPC-служба, REST-служба и обработчик очереди.
+      GRPC_AND_REST_AND_QUEUE_SERVICE = 7;
+    }
+  }
+
+  // Сведения о платформе.
+  message BootstrapInfo {
+    // Полная версия.
+    string version = 1;
+    // Момент сборки.
+    google.protobuf.Timestamp build_time = 2;
+    // Время с момента запуска инстанса.
+    google.protobuf.Duration up_time = 3;
+  }
+
+  // Нагрузка, усреднённая за три интервала.
+  message LoadAverageInfo {
+    // За 1 минуту.
+    double load1 = 1;
+    // За 5 минут.
+    double load5 = 2;
+    // За 15 минут.
+    double load15 = 3;
+  }
+}
