@@ -31,6 +31,8 @@ jobs:
         run: cargo fmt --all --check
       - name: Формулировки, ссылки и объём документации
         run: scripts/check-repo.sh
+        env:
+          FORBIDDEN_TERMS: ${{ vars.FORBIDDEN_TERMS }}
 
   clippy:
     name: Статическая проверка (${{ matrix.toolchain }})

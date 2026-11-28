@@ -1,19 +1,32 @@
 #!/usr/bin/env bash
 # Проверки репозитория без сборки:
-#   1. формулировки — в документации и исходниках нет запрещённых имён и терминов, список ниже;
+#   1. формулировки — в документации и исходниках нет запрещённых имён и терминов;
 #   2. ссылки — относительные ссылки в документации ведут на существующие файлы;
 #   3. объём — документы не выходят за пределы строк.
+#
+# Список запрещённых имён и терминов в репозитории не хранится. Он передаётся переменной окружения
+# FORBIDDEN_TERMS: по одному регулярному выражению в строке, расширенный синтаксис grep; пустые строки
+# и строки с решёткой пропускаются. В CI пустой список — ошибка.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
 failed=0
+readonly skipped='^(Cargo\.lock|proto/google/|proto/grpc/)'
 
 # 1. Формулировки. Список ищется с учётом регистра: собственные имена всегда строчные
 #    (redup-bootstrap, redup.bootstrap.v1) и под шаблоны не попадают.
-# Кириллица в квадратных скобках и рядом с \b ищется неправильно, поэтому чередование явное.
-readonly pattern='RedUp\.[A-Za-z]|\bC#\b|\.NET\b|\bdotnet\b|\bNuGet\b|\bNLog\b|\bKestrel\b|\bNpgsql\b|clrType|clrAssembly|csharp|\bStubGen\b|\bCliar\b|\bHumanity\b|(П|п)рототип|\b[Pp]rototype'
-readonly skipped='^(scripts/check-repo\.sh|Cargo\.lock|proto/google/|proto/grpc/)'
+pattern=${FORBIDDEN_TERMS:-}
+if [[ -z "$pattern" ]]; then
+	if [[ -n "${CI:-}" ]]; then
+		echo 'формулировки: не задана переменная FORBIDDEN_TERMS' >&2
+		failed=1
+	else
+		echo 'формулировки: переменная FORBIDDEN_TERMS не задана, проверка пропущена' >&2
+	fi
+else
+	pattern=$(grep -vE '^[[:space:]]*(#|$)' <<<"$pattern" | paste -sd '|' -)
+fi
 
 check_wording() {
 	local matches
@@ -54,7 +67,7 @@ while IFS= read -r file; do
 	case "$file" in
 	*.md) check_links "$file" ;;
 	esac
-	if ! [[ "$file" =~ $skipped ]]; then
+	if [[ -n "$pattern" ]] && ! [[ "$file" =~ $skipped ]]; then
 		check_wording "$file"
 	fi
 done < <(git ls-files --cached --others --exclude-standard | sort -u)
