@@ -1,6 +1,7 @@
 //! Запрос на границе платформы: отрезок трассировки и его место в журнале.
 
 use axum::http::HeaderMap;
+use redup_bootstrap_grpc::TraceIds;
 use uuid::Uuid;
 
 #[cfg(not(feature = "otlp"))]
@@ -10,13 +11,21 @@ use crate::telemetry::traceparent::{HEADER, SpanId, TraceId, TraceParent, parse}
 /// Заголовок с идентификатором корреляции.
 pub(crate) const CORRELATION_HEADER: &str = "x-correlation-id";
 
+/// Открытый отрезок запроса и его идентификаторы для контекста вызова.
+pub(crate) struct Opened {
+    /// Отрезок трассировки.
+    pub(crate) span: tracing::Span,
+    /// Идентификаторы отрезка.
+    pub(crate) trace: TraceIds,
+}
+
 /// Открывает отрезок запроса по заголовкам: корреляция из `X-Correlation-ID` или новый
 /// идентификатор; трассировка продолжается по `traceparent` или начинается новая. С возможностью
 /// `otlp` отрезок уходит в коллектор, и его идентификаторы в журнале те же, что там.
 ///
 /// Пока отрезок входит в текущую задачу, сообщения журнала получают `CorrelationId` и идентификаторы
 /// трассировки, а поле `http.status_code` записывается в него по готовности ответа.
-pub(crate) fn open(headers: &HeaderMap, route: &str, method: &str) -> tracing::Span {
+pub(crate) fn open(headers: &HeaderMap, route: &str, method: &str) -> Opened {
     open_with(headers, route, method, random_trace_id(), random_span_id())
 }
 
@@ -28,7 +37,7 @@ pub(crate) fn open_with(
     method: &str,
     new_trace: TraceId,
     new_span: SpanId,
-) -> tracing::Span {
+) -> Opened {
     let correlation_id = headers
         .get(CORRELATION_HEADER)
         .and_then(|value| value.to_str().ok())
@@ -41,13 +50,16 @@ pub(crate) fn open_with(
         .and_then(parse);
     #[cfg(not(feature = "otlp"))]
     {
-        local(
-            route,
-            method,
-            &correlation_id,
-            parent.map_or(new_trace, |parent| parent.trace_id),
-            new_span,
-        )
+        let trace_id = parent.map_or(new_trace, |parent| parent.trace_id);
+        let span = local(route, method, &correlation_id, trace_id, new_span);
+        Opened {
+            span,
+            trace: TraceIds {
+                trace: trace_id,
+                span: new_span,
+                sampled: parent.is_none_or(|parent| parent.sampled),
+            },
+        }
     }
     #[cfg(feature = "otlp")]
     {
@@ -122,10 +134,10 @@ mod tests {
         );
         let subscriber = tracing_subscriber::registry().with(journal);
         let _default = tracing::subscriber::set_default(subscriber);
-        let span = open_with(&headers, "/readyz/{name}", "GET", TRACE, SPAN);
-        let _entered = span.enter();
+        let opened = open_with(&headers, "/readyz/{name}", "GET", TRACE, SPAN);
+        let _entered = opened.span.enter();
         tracing::info!("handled");
-        span.record("http.status_code", status);
+        opened.span.record("http.status_code", status);
         drop(_entered);
         drop(_default);
         let text = String::from_utf8(buffer.lock().expect("the buffer").clone()).expect("UTF-8");

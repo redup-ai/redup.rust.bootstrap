@@ -15,7 +15,7 @@ use crate::storage::Storage;
 
 /// Настройки обработчика.
 #[derive(Debug, Clone, Default, PartialEq, Config)]
-pub(crate) struct WorkerSettings {
+pub struct WorkerSettings {
     /// Сколько длится дренаж.
     drain: Duration,
     /// Файл-признак: сосед доступен, пока файл существует. Пусто — сосед недоступен.
@@ -25,7 +25,7 @@ pub(crate) struct WorkerSettings {
 }
 
 /// Обработчик: фоновая работа, здоровье, метрики и зависимость от соседа.
-pub(crate) struct Worker {
+pub struct Worker {
     settings: WorkerSettings,
     load: Load,
     token: CancellationToken,

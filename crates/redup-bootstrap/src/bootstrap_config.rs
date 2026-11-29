@@ -3,6 +3,7 @@
 use redup_config::Config;
 
 use crate::control_config::ControlConfig;
+use crate::grpc_config::GrpcConfig;
 use crate::rest_config::RestConfig;
 use crate::telemetry::{LogsConfig, MetricsConfig, TracingConfig};
 use crate::watchers_config::WatchersConfig;
@@ -18,6 +19,8 @@ pub struct BootstrapConfig {
     control: ControlConfig,
     /// REST-слушатель инфраструктурных путей. Нет секции — слушатель выключен.
     rest: Option<RestConfig>,
+    /// gRPC-слушатель и клиенты. Нет секции — слушатель выключен, клиенты с умолчаниями.
+    grpc: Option<GrpcConfig>,
     /// Журнал службы.
     logs: LogsConfig,
     /// Метрики службы.
@@ -32,6 +35,7 @@ impl Default for BootstrapConfig {
             watchers: WatchersConfig::default(),
             control: ControlConfig::default(),
             rest: Some(RestConfig::default()),
+            grpc: None,
             logs: LogsConfig::default(),
             metrics: MetricsConfig::default(),
             tracing: TracingConfig::default(),
@@ -53,6 +57,11 @@ impl BootstrapConfig {
     /// REST-слушатель, если включён.
     pub fn rest(&self) -> Option<&RestConfig> {
         self.rest.as_ref()
+    }
+
+    /// gRPC-слушатель, если включён.
+    pub fn grpc(&self) -> Option<&GrpcConfig> {
+        self.grpc.as_ref()
     }
 
     /// Журнал службы.

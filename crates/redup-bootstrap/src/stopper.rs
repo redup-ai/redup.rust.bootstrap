@@ -23,6 +23,16 @@ impl Stopper {
         stopped
     }
 
+    /// Требует остановки без дренажа: инстанс отменяет работу модулей и завершается с кодом 0.
+    /// Возвращает `false`, если инстанс уже останавливается по другой причине.
+    pub fn stop_fast(&self, reason: impl Into<String>) -> bool {
+        let stopped = self.0.stop(Stop::RequestFast(reason.into()));
+        if stopped {
+            tracing::info!("the instance is stopping on request without draining");
+        }
+        stopped
+    }
+
     /// Требует фатальной остановки: инстанс пишет `Fatal`, не выполняет дренаж, отменяет работу
     /// модулей и завершается с кодом 1. Возвращает `false`, если инстанс уже останавливается по
     /// другой причине.

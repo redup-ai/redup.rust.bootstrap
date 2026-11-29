@@ -9,11 +9,14 @@ use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use redup_bootstrap_grpc::{Binder, PlatformServices, bind_platform};
+
 use crate::apoptosis::Apoptosis;
 use crate::bootstrap_config::BootstrapConfig;
 use crate::builder::Assembled;
 use crate::dependency::Dependencies;
 use crate::error::Error;
+use crate::grpc_server::{self, providers};
 use crate::halt::{Halt, Stop};
 use crate::info_source::InfoSource;
 use crate::listener::{Listener, Routes};
@@ -56,6 +59,9 @@ pub struct Instance {
     token: CancellationToken,
     halt: Halt,
     listener: Option<Listener>,
+    grpc_listener: Option<Listener>,
+    grpc: Binder,
+    instance_id: String,
 }
 
 /// Выполняет точку модуля в отдельной задаче: паника в одной точке не сорвёт остановку остальных.
@@ -82,6 +88,8 @@ impl Instance {
             service,
             token,
             halt,
+            instance_id,
+            grpc,
         } = assembled;
         let handles = dependencies.iter().map(Dependencies::handles).collect();
         let info = Arc::new(InfoSource::new(
@@ -99,6 +107,9 @@ impl Instance {
             token,
             halt,
             listener: None,
+            grpc_listener: None,
+            grpc,
+            instance_id,
         }
     }
 
@@ -115,6 +126,11 @@ impl Instance {
     /// Адрес REST-слушателя, если он запущен.
     pub fn address(&self) -> Option<SocketAddr> {
         self.listener.as_ref().map(Listener::address)
+    }
+
+    /// Адрес gRPC-слушателя, если он запущен.
+    pub fn grpc_address(&self) -> Option<SocketAddr> {
+        self.grpc_listener.as_ref().map(Listener::address)
     }
 
     /// Остановщик: требует остановки с пояснением, пока инстанс работает в другой задаче.
@@ -149,12 +165,17 @@ impl Instance {
                 telemetry: Arc::clone(&self.telemetry),
                 info: Arc::clone(&self.info),
             };
-            let listener = Listener::bind(rest, routes)
-                .await
-                .map_err(|source| Error::Bind {
-                    address: format!("{}:{}", rest.host(), rest.port()),
-                    source,
-                });
+            let listener = Listener::bind(
+                rest.host(),
+                rest.port(),
+                crate::routes::router(routes),
+                "REST",
+            )
+            .await
+            .map_err(|source| Error::Bind {
+                address: format!("{}:{}", rest.host(), rest.port()),
+                source,
+            });
             match listener {
                 Ok(listener) => self.listener = Some(listener),
                 Err(error) => {
@@ -164,6 +185,14 @@ impl Instance {
                     return Err(error);
                 }
             }
+        }
+        if let Some(grpc) = self.config.grpc().cloned()
+            && let Err(error) = self.start_grpc(&grpc).await
+        {
+            tracing::error!(error = %error, "the instance failed to start");
+            self.release().await;
+            self.info.set_state(State::Failed);
+            return Err(error);
         }
         let entries: Vec<(std::sync::Arc<dyn crate::runtime::Runtime>, &'static str)> = self
             .info
@@ -229,6 +258,11 @@ impl Instance {
     /// Фатальная остановка: дренаж не выполняется, чтобы не продолжать работу, которая может
     /// повредить данные. Токены отменяются, модули останавливаются в обратном порядке.
     async fn stop_fatal(&mut self) {
+        self.stop_without_drain().await;
+    }
+
+    /// Остановка без дренажа: токены отменяются, модули останавливаются в обратном порядке.
+    async fn stop_without_drain(&mut self) {
         if matches!(self.state(), State::Stopping | State::Stopped) {
             return;
         }
@@ -268,6 +302,11 @@ impl Instance {
                 self.stop().await;
                 ExitCode::SUCCESS
             }
+            Stop::RequestFast(_) => {
+                tracing::info!("the instance stops on request without draining");
+                self.stop_without_drain().await;
+                ExitCode::SUCCESS
+            }
         }
     }
 
@@ -291,6 +330,91 @@ impl Instance {
             }
             std::process::exit(130);
         });
+    }
+
+    /// Поднимает gRPC-слушатель: привязывает инфраструктурные службы, ставит границу запроса и
+    /// открывает порт.
+    async fn start_grpc(&mut self, config: &crate::grpc_config::GrpcConfig) -> Result<(), Error> {
+        let mut names: Vec<String> = self
+            .grpc
+            .services()
+            .iter()
+            .map(|service| service.name().to_owned())
+            .collect();
+        for name in [
+            "grpc.health.v1.Health",
+            "redup.bootstrap.v1.Info",
+            "redup.bootstrap.v1.Metrics",
+            "redup.bootstrap.v1.Control",
+            "grpc.reflection.v1.ServerReflection",
+            "grpc.reflection.v1alpha.ServerReflection",
+        ] {
+            names.push(name.to_owned());
+        }
+        let services = PlatformServices {
+            health: Arc::new(providers::HealthState::new(Arc::clone(&self.info), names)),
+            info: Arc::new(providers::InfoState::new(
+                Arc::clone(&self.info),
+                self.grpc.services(),
+            )),
+            metrics: Arc::new(providers::MetricsState::new(
+                Arc::clone(&self.info),
+                Arc::clone(&self.telemetry),
+            )),
+            control: Arc::new(providers::ControlState::new(
+                Stopper::new(self.halt.clone()),
+                Apoptosis::new(self.config.control().oom().is_some(), self.halt.clone()),
+                self.telemetry.logging(),
+                self.token.child_token(),
+            )),
+        };
+        bind_platform(&self.grpc, services).map_err(|source| Error::Grpc {
+            source: Box::new(source),
+        })?;
+        self.start_health_watch();
+        let state = grpc_server::State {
+            binder: self.grpc.clone(),
+            telemetry: Arc::clone(&self.telemetry),
+            service_name: self.info.service().name().to_owned(),
+            instance_id: self.instance_id.clone(),
+            exposure: config.errors().exposure(),
+            debug_info: config.errors().debug_info(),
+            token: self.token.child_token(),
+        };
+        let router = grpc_server::router(self.grpc.take_routes(), state);
+        let listener = Listener::bind(config.host(), config.port(), router, "gRPC")
+            .await
+            .map_err(|source| Error::Bind {
+                address: format!("{}:{}", config.host(), config.port()),
+                source,
+            })?;
+        self.grpc_listener = Some(listener);
+        Ok(())
+    }
+
+    /// Следит за здоровьем модулей и сообщает подписчикам сведений об изменениях.
+    fn start_health_watch(&self) {
+        for entry in self.info.modules() {
+            let Some(health) = entry.health.clone() else {
+                continue;
+            };
+            let mut changes = health.subscribe();
+            let info = Arc::clone(&self.info);
+            let token = self.token.child_token();
+            tokio::spawn(async move {
+                loop {
+                    tokio::select! {
+                        _ = token.cancelled() => return,
+                        changed = changes.changed() => {
+                            if changed.is_err() {
+                                return;
+                            }
+                            info.notify();
+                        }
+                    }
+                }
+            });
+        }
     }
 
     /// Пересчёт скользящих средних нагрузки — до остановки инстанса.
@@ -384,6 +508,9 @@ impl Instance {
             dependencies.shutdown().await;
         }
         if let Some(listener) = self.listener.take() {
+            listener.shutdown().await;
+        }
+        if let Some(listener) = self.grpc_listener.take() {
             listener.shutdown().await;
         }
     }

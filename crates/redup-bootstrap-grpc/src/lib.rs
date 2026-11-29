@@ -1,1 +1,72 @@
-//! Сервер gRPC: путь запроса, контракт ошибки, сжатие и инфраструктурные службы.
+//! Сервер gRPC платформы: контракты, путь запроса, контракт ошибки и инфраструктурные службы.
+//!
+//! Крейт ничего не знает об инстансе: он собирает службы модулей и инфраструктуры в общий набор
+//! маршрутов, применяет настройки сжатия и предоставляет контракт ошибки. Границу запроса —
+//! отрезок трассировки, нагрузку, метрики и крайние сроки — ставит ядро.
+
+#![allow(rustdoc::bare_urls)]
+
+mod binder;
+mod call_context;
+mod compression;
+pub mod contracts;
+mod error;
+mod method;
+pub mod services;
+
+include!(concat!(env!("OUT_DIR"), "/services.rs"));
+
+pub use binder::{BindError, Binder, LimitReached, MethodInfo, ServerSettings, ServiceInfo};
+pub use call_context::{
+    CHAIN_LEVEL_HEADER, CORRELATION_HEADER, CallContext, INSTANCE_HEADER, TIMEOUT_HEADER,
+    TRACEPARENT_HEADER, TRACESTATE_HEADER, TRANSIT_LIMIT, TraceIds,
+};
+pub use compression::{CompressionMode, CompressionSettings, above_threshold};
+pub use error::{Details, Error, Exposure, Locale, decorate, details};
+pub use method::{CallKind, GrpcService, Method};
+pub use services::{
+    ControlProvider, HealthProvider, InfoProvider, LogStream, MetricsProvider, PlatformError,
+    PlatformServices, bind_platform,
+};
+
+/// Ручка модуля для привязки служб: помнит, какому модулю принадлежат службы.
+#[derive(Clone)]
+pub struct Grpc {
+    binder: Binder,
+    module: &'static str,
+}
+
+impl Grpc {
+    /// Ручка привязки для модуля `module`.
+    pub fn new(binder: Binder, module: &'static str) -> Self {
+        Self { binder, module }
+    }
+
+    /// Привязать службу к общему серверу.
+    ///
+    /// # Ошибки
+    ///
+    /// Служба с таким полным именем уже привязана.
+    pub fn bind<S>(&self, service: S) -> Result<(), BindError>
+    where
+        S: GrpcService
+            + tower::Service<
+                http::Request<tonic::body::Body>,
+                Response = http::Response<tonic::body::Body>,
+                Error = std::convert::Infallible,
+            >,
+        S::Future: Send + 'static,
+    {
+        self.binder.bind_for(self.module, service)
+    }
+
+    /// Зарегистрировать набор дескрипторов службы — для отражения gRPC.
+    pub fn register_descriptors(&self, descriptors: &[u8]) {
+        self.binder.register_descriptors(descriptors);
+    }
+
+    /// Общая привязка инстанса.
+    pub fn binder(&self) -> &Binder {
+        &self.binder
+    }
+}

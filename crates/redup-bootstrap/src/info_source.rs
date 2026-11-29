@@ -3,6 +3,8 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use tokio::sync::watch;
+
 use redup_abstractions::{Health, Phase};
 
 use crate::config_record::ConfigRecord;
@@ -27,6 +29,7 @@ pub(crate) struct InfoSource {
     load: Load,
     state: Arc<Mutex<State>>,
     started: Arc<Mutex<Option<Instant>>>,
+    notifier: watch::Sender<u64>,
 }
 
 impl InfoSource {
@@ -47,6 +50,7 @@ impl InfoSource {
             load,
             state: Arc::new(Mutex::new(State::Built)),
             started: Arc::new(Mutex::new(None)),
+            notifier: watch::channel(0).0,
         }
     }
 
@@ -68,6 +72,32 @@ impl InfoSource {
     /// Задаёт состояние инстанса.
     pub(crate) fn set_state(&self, state: State) {
         locked(&self.state, |current| *current = state);
+        self.notify();
+    }
+
+    /// Сообщает подписчикам, что состояние могло измениться.
+    pub(crate) fn notify(&self) {
+        self.notifier.send_modify(|generation| *generation += 1);
+    }
+
+    /// Канал изменений состояния: значение — счётчик перемен.
+    pub(crate) fn subscribe(&self) -> watch::Receiver<u64> {
+        self.notifier.subscribe()
+    }
+
+    /// Идентификатор инстанса.
+    pub(crate) fn instance_id(&self) -> &str {
+        &self.instance_id
+    }
+
+    /// Конфигурации инстанса и модулей.
+    pub(crate) fn configs(&self) -> &[ConfigRecord] {
+        &self.configs
+    }
+
+    /// Нагрузка инстанса.
+    pub(crate) fn load(&self) -> Load {
+        self.load.clone()
     }
 
     /// Отмечает момент запуска: с него считается время работы.
@@ -189,14 +219,14 @@ impl InfoSource {
     }
 
     /// Время с запуска инстанса.
-    fn uptime(&self) -> Duration {
+    pub(crate) fn uptime(&self) -> Duration {
         locked(&self.started, |started| {
             started.map_or(Duration::ZERO, |started| started.elapsed())
         })
     }
 }
 
-fn module_phase(health: Option<&Health>) -> Phase {
+pub(crate) fn module_phase(health: Option<&Health>) -> Phase {
     health.map_or(Phase::Serving, |health| health.snapshot().phase())
 }
 

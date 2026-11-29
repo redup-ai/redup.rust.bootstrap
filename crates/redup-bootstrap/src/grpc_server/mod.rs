@@ -1,0 +1,239 @@
+//! Граница gRPC: контекст вызова, предел, крайние сроки, нагрузка, метрики и журнал.
+
+pub(crate) mod body;
+pub(crate) mod providers;
+
+use std::convert::Infallible;
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+use axum::Router;
+use axum::extract::{Request, State as AxumState};
+use axum::middleware::Next;
+use axum::response::Response;
+use futures_util::FutureExt as _;
+use redup_bootstrap_grpc::{Binder, CallContext, Exposure, INSTANCE_HEADER, decorate};
+use tokio::sync::OwnedSemaphorePermit;
+use tokio_util::sync::CancellationToken;
+use tonic::Status;
+use tracing::Instrument as _;
+
+use crate::grpc_server::body::{CallState, TrackedBody, deadline};
+use crate::telemetry::Telemetry;
+use crate::telemetry::load::LoadKind;
+use crate::telemetry::load::Work;
+use crate::telemetry::request;
+
+/// Состояние границы gRPC: всё, что нужно запросу для учёта и контракта.
+#[derive(Clone)]
+pub(crate) struct State {
+    /// Привязанные службы и таблица методов.
+    pub(crate) binder: Binder,
+    /// Телеметрия инстанса.
+    pub(crate) telemetry: Arc<Telemetry>,
+    /// Имя службы.
+    pub(crate) service_name: String,
+    /// Идентификатор инстанса.
+    pub(crate) instance_id: String,
+    /// Полнота раскрытия ошибок.
+    pub(crate) exposure: Exposure,
+    /// Передавать ли стек.
+    pub(crate) debug_info: bool,
+    /// Токен инстанса: отменяет вызовы при остановке.
+    pub(crate) token: CancellationToken,
+}
+
+/// Собирает роутер gRPC: службы, граница запроса и общий слушатель.
+pub(crate) fn router(routes: tonic::service::Routes, state: State) -> Router {
+    routes
+        .into_axum_router()
+        .layer(axum::middleware::from_fn_with_state(state, handle))
+}
+
+/// Граница gRPC: контекст, предел, крайний срок, нагрузка, метрики и журнал.
+async fn handle(AxumState(state): AxumState<State>, mut request: Request, next: Next) -> Response {
+    let path = request.uri().path().to_owned();
+    let method = state.binder.method(&path);
+    let opened = request::open(request.headers(), &path, "POST");
+    let span = opened.span;
+    let token = state.token.child_token();
+    let context = CallContext::from_headers_with(request.headers(), opened.trace, token.clone());
+    let correlation_id = context.correlation_id().to_owned();
+    if let Some(deadline) = context.deadline() {
+        let token = token.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)) => token.cancel(),
+                _ = token.cancelled() => {}
+            }
+        });
+    }
+
+    let service = state.binder.service_of(&path);
+    let permit = match service
+        .as_ref()
+        .map(redup_bootstrap_grpc::ServiceInfo::try_acquire)
+    {
+        Some(Err(_limit)) => {
+            let limit = service
+                .as_ref()
+                .and_then(redup_bootstrap_grpc::ServiceInfo::limit_size)
+                .unwrap_or_default();
+            let status = Status::resource_exhausted(format!(
+                "Incoming request to method {} reached limit ({limit}).",
+                method.map_or(path.as_str(), |method| method.path)
+            ));
+            let response = error_response(&state, &correlation_id, status);
+            state.telemetry.grpc_handled(
+                method.map_or(path.as_str(), |method| method.path),
+                tonic::Code::ResourceExhausted,
+            );
+            return response;
+        }
+        Some(Ok(permit)) => permit,
+        None => None,
+    };
+    let counter = service
+        .as_ref()
+        .map(redup_bootstrap_grpc::ServiceInfo::counter);
+    if let Some(counter) = &counter {
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+    if let Some(method) = method {
+        state.telemetry.grpc_started(method.kind);
+    }
+    request.extensions_mut().insert(context.clone());
+
+    let started = Instant::now();
+    let guard = state.telemetry.load().work(LoadKind::Incoming);
+    let outcome = AssertUnwindSafe(next.run(request).instrument(span.clone()))
+        .catch_unwind()
+        .await;
+    let response = match outcome {
+        Ok(response) => response,
+        Err(panic) => {
+            // Сама паника уже записана перехватчиком с местом и стеком.
+            tracing::warn!(
+                path,
+                error = %crate::panic_error::Panic::from_payload(Some(panic)),
+                "the incoming call failed after a panic recorded above"
+            );
+            let status = Status::internal("the handler panicked");
+            let response = error_response(&state, &correlation_id, status.clone());
+            let call = call_state(
+                &state,
+                method,
+                &path,
+                &correlation_id,
+                &span,
+                started,
+                guard,
+                counter,
+                permit,
+            );
+            call.finish(None, Some(status.code()));
+            return response;
+        }
+    };
+
+    if let Some(status) = Status::from_header_map(response.headers()) {
+        // Ответ только трейлерами: детали ошибки дополняются так же, как в трейлерах тела.
+        let (mut parts, inner) = response.into_parts();
+        if status.code() != tonic::Code::Ok {
+            let decorated = decorate(
+                &status,
+                &state.service_name,
+                state.exposure,
+                state.debug_info,
+                &correlation_id,
+            );
+            let headers = decorated.into_http::<()>();
+            for (name, value) in headers.headers() {
+                if name != http::header::CONTENT_TYPE {
+                    parts.headers.insert(name.clone(), value.clone());
+                }
+            }
+        }
+        if let Ok(value) = state.instance_id.parse() {
+            parts.headers.insert(INSTANCE_HEADER, value);
+        }
+        let response = Response::from_parts(parts, inner);
+        let call = call_state(
+            &state,
+            method,
+            &path,
+            &correlation_id,
+            &span,
+            started,
+            guard,
+            counter,
+            permit,
+        );
+        call.finish(None, Some(status.code()));
+        return response;
+    }
+
+    let (parts, inner) = response.into_parts();
+    let call = call_state(
+        &state,
+        method,
+        &path,
+        &correlation_id,
+        &span,
+        started,
+        guard,
+        counter,
+        permit,
+    );
+    let tracked = TrackedBody::new(inner, call, deadline(&context));
+    Response::from_parts(parts, axum::body::Body::new(tracked))
+}
+
+/// Состояние вызова на границе для записи исхода.
+#[allow(clippy::too_many_arguments)]
+fn call_state(
+    state: &State,
+    method: Option<redup_bootstrap_grpc::MethodInfo>,
+    path: &str,
+    correlation_id: &str,
+    span: &tracing::Span,
+    started: Instant,
+    guard: Work,
+    counter: Option<Arc<std::sync::atomic::AtomicU64>>,
+    permit: Option<OwnedSemaphorePermit>,
+) -> CallState {
+    CallState {
+        method,
+        path: path.to_owned(),
+        telemetry: Arc::clone(&state.telemetry),
+        service_name: state.service_name.clone(),
+        instance_id: state.instance_id.clone(),
+        exposure: state.exposure,
+        debug_info: state.debug_info,
+        correlation_id: correlation_id.to_owned(),
+        started,
+        guard: Some(guard),
+        counter,
+        permit,
+        span: span.clone(),
+    }
+}
+
+/// Ответ с ошибкой gRPC: трейлеры-заголовки и пустое тело.
+fn error_response(state: &State, correlation_id: &str, status: Status) -> Response {
+    let status = decorate(
+        &status,
+        &state.service_name,
+        state.exposure,
+        state.debug_info,
+        correlation_id,
+    );
+    let response = status.into_http::<tonic::body::Body>();
+    let (parts, inner) = response.into_parts();
+    Response::from_parts(parts, axum::body::Body::new(inner))
+}
+
+/// Проверка, что признак `Infallible` границы совпадает с ожиданием роутера.
+const _: fn(Result<Response, Infallible>) = |_| {};

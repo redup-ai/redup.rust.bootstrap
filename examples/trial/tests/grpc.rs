@@ -1,0 +1,429 @@
+//! Сценарии gRPC с настоящим процессом эталонной службы: состояние, сведения, метрики,
+//! контракт ошибки, цепочка вызовов, потоки, предел, крайний срок и идентификатор инстанса.
+
+#![cfg(unix)]
+#![allow(clippy::expect_used)]
+
+use std::net::{SocketAddr, TcpListener};
+use std::process::Stdio;
+use std::time::Duration;
+
+use redup_bootstrap_client::{ClientFactory, NoLoad, Settings};
+use redup_bootstrap_grpc::contracts::grpc::health::v1::health_client::HealthClient as GeneratedHealth;
+use redup_bootstrap_grpc::contracts::grpc::health::v1::{HealthCheckRequest, HealthListRequest};
+use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::{
+    ChangeGlobalLoggingCommand, HaltCommand, LogLevel,
+};
+use redup_bootstrap_grpc::{CallContext, INSTANCE_HEADER, details};
+use redup_primitives::Address;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tonic::transport::Channel;
+use trial::contract::generated::trial_client::TrialClient;
+use trial::contract::generated::{ProxyRequest, TrialMessage};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// Предел ожидания запуска службы.
+const STARTUP: Duration = Duration::from_secs(20);
+
+/// Запущенная служба: процесс, строки журнала и адреса.
+struct Trial {
+    child: tokio::process::Child,
+    output: tokio::sync::mpsc::UnboundedReceiver<String>,
+    _rest: SocketAddr,
+    grpc: SocketAddr,
+    _directory: tempfile::TempDir,
+}
+
+impl Drop for Trial {
+    fn drop(&mut self) {
+        let _ = self.child.start_kill();
+    }
+}
+
+impl Trial {
+    /// Строки журнала, содержащие `needle`, пока их не наберётся `count` или не истечёт срок.
+    async fn output_with(&mut self, needle: &str, count: usize) -> Vec<String> {
+        let mut found = Vec::new();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while found.len() < count {
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(left, self.output.recv()).await {
+                Ok(Some(line)) => {
+                    if line.contains(needle) {
+                        found.push(line);
+                    }
+                }
+                _ => break,
+            }
+        }
+        found
+    }
+
+    /// Ждёт завершения процесса и возвращает код выхода.
+    async fn wait_exit(&mut self) -> Result<i32> {
+        let status = self.child.wait().await?;
+        Ok(status.code().unwrap_or(-1))
+    }
+
+    /// Адрес gRPC-службы как адрес платформы.
+    fn grpc_address(&self) -> Address {
+        Address::parse(&self.grpc.to_string()).expect("the address is valid")
+    }
+}
+
+/// Свободный порт на петлевом интерфейсе.
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .expect("a free port")
+        .local_addr()
+        .expect("the local address")
+        .port()
+}
+
+/// Запускает службу; `extra` — дополнительные строки секции `grpc` (с отступом четыре пробела).
+async fn start(extra: &str) -> Result<Trial> {
+    let directory = tempfile::tempdir()?;
+    let rest = free_port();
+    let grpc = free_port();
+    let config = format!(
+        "bootstrap:\n\
+         \x20 rest:\n\
+         \x20   host: 127.0.0.1\n\
+         \x20   port: {rest}\n\
+         \x20 grpc:\n\
+         \x20   host: 127.0.0.1\n\
+         \x20   port: {grpc}\n\
+         {extra}\
+         \x20 logs:\n\
+         \x20   template: json\n\
+         workerSettings:\n\
+         \x20 drain: 0s\n"
+    );
+    std::fs::write(directory.path().join("config.yaml"), config)?;
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_trial"))
+        .env("TRIAL_CONFIG", directory.path())
+        .stdout(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+    let stdout = child.stdout.take().ok_or("the output is not captured")?;
+    let (sender, output) = tokio::sync::mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let _ = sender.send(line);
+        }
+    });
+    let grpc = SocketAddr::from(([127, 0, 0, 1], grpc));
+    let deadline = tokio::time::Instant::now() + STARTUP;
+    loop {
+        if let Ok(mut client) = TrialClient::connect(format!("http://{grpc}")).await
+            && client.uni_calling(TrialMessage::default()).await.is_ok()
+        {
+            break;
+        }
+        if tokio::time::Instant::now() > deadline {
+            return Err("the service did not start in time".into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let rest = SocketAddr::from(([127, 0, 0, 1], rest));
+    Ok(Trial {
+        child,
+        output,
+        _rest: rest,
+        grpc,
+        _directory: directory,
+    })
+}
+
+/// Фабрика клиентов с умолчаниями.
+fn factory() -> ClientFactory {
+    ClientFactory::new(Settings::default(), std::sync::Arc::new(NoLoad))
+}
+
+/// Клиент эталонной службы к запущенному процессу.
+async fn client(trial: &Trial) -> Result<TrialClient<Channel>> {
+    Ok(TrialClient::connect(format!("http://{}", trial.grpc)).await?)
+}
+
+#[tokio::test]
+async fn health_names_answer_and_unknown_is_not_found() -> Result<()> {
+    let trial = start("").await?;
+    let mut health = factory().health(&trial.grpc_address())?;
+    let context = CallContext::root();
+    for name in [
+        "",
+        "*",
+        "readiness",
+        "liveness",
+        "Storage",
+        "trial.v1.Trial",
+    ] {
+        let response = health.check(&context, name).await?;
+        assert_eq!(response.status, 1, "the name {name} is not serving");
+    }
+    let error = health
+        .check(&context, "unknown-service")
+        .await
+        .expect_err("the name is unknown");
+    assert_eq!(error.code(), tonic::Code::NotFound);
+
+    // Стандартная служба: список известных имён и наблюдение за неизвестным без разрыва.
+    let mut generated = GeneratedHealth::connect(format!("http://{}", trial.grpc)).await?;
+    let list = generated.list(HealthListRequest {}).await?;
+    assert!(list.into_inner().statuses.contains_key("trial.v1.Trial"));
+    let mut watch = generated
+        .watch(HealthCheckRequest {
+            service: "unknown-service".to_owned(),
+        })
+        .await?
+        .into_inner();
+    let first = tokio::time::timeout(Duration::from_secs(1), watch.message())
+        .await??
+        .ok_or("the watch stream is closed")?;
+    assert_eq!(first.status, 3, "the unknown service is SERVICE_UNKNOWN");
+    Ok(())
+}
+
+#[tokio::test]
+async fn instance_id_comes_in_trailers() -> Result<()> {
+    let trial = start("").await?;
+    let mut health = factory().health(&trial.grpc_address())?;
+    let response = health.check(&CallContext::root(), "").await?;
+    let _ = response;
+    // Метка трейлера доступна только через сгенерированный клиент: типовая ручка её не отдаёт.
+    let mut generated = GeneratedHealth::connect(format!("http://{}", trial.grpc)).await?;
+    let reply = generated
+        .check(HealthCheckRequest {
+            service: String::new(),
+        })
+        .await?;
+    let instance_id = reply
+        .metadata()
+        .get(INSTANCE_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .expect("the instance id is in the trailers");
+    assert!(!instance_id.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn info_lists_the_grpc_service_and_the_build_time() -> Result<()> {
+    let trial = start("").await?;
+    let mut info = factory().info(&trial.grpc_address())?;
+    let instance = info.explain(&CallContext::root()).await?;
+    let bootstrap = instance.bootstrap.expect("the bootstrap info");
+    assert!(bootstrap.build_time.is_some());
+    let api = instance
+        .modules
+        .iter()
+        .find(|module| module.name == "Api")
+        .expect("the Api module");
+    assert_eq!(api.exposed_grpc_services, vec!["trial.v1.Trial".to_owned()]);
+    assert!(!instance.instance_id.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn metrics_count_grpc_calls() -> Result<()> {
+    let trial = start("").await?;
+    let mut client = client(&trial).await?;
+    client.uni_calling(TrialMessage::default()).await?;
+    let mut metrics = factory().metrics(&trial.grpc_address())?;
+    let text = metrics.get_metrics(&CallContext::root()).await?;
+    assert!(
+        text.contains("grpc_server_started_total{grpc_type=\"unary\"}"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "grpc_server_handled_total{grpc_code=\"OK\",grpc_method=\"/trial.v1.Trial/UniCalling\"}"
+        ),
+        "{text}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn public_error_carries_reason_and_user_text() -> Result<()> {
+    let trial = start("").await?;
+    let mut client = client(&trial).await?;
+    let error = client
+        .uni_calling(TrialMessage {
+            fail_public: true,
+            ..TrialMessage::default()
+        })
+        .await
+        .expect_err("the call fails");
+    assert_eq!(error.code(), tonic::Code::NotFound);
+    let parsed = details(&error);
+    assert_eq!(parsed.reason.as_deref(), Some("TRIAL_MISSING"));
+    assert_eq!(parsed.domain.as_deref(), Some("trial"));
+    assert_eq!(parsed.path.as_deref(), Some("trial"));
+    assert_eq!(
+        parsed.public_message.as_deref(),
+        Some("the trial item is missing")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn internal_error_carries_the_debug_info() -> Result<()> {
+    let trial = start("").await?;
+    let mut client = client(&trial).await?;
+    let error = client
+        .uni_calling(TrialMessage {
+            fail_internal: true,
+            ..TrialMessage::default()
+        })
+        .await
+        .expect_err("the call fails");
+    assert_eq!(error.code(), tonic::Code::Internal);
+    let parsed = details(&error);
+    assert_eq!(parsed.path.as_deref(), Some("trial"));
+    assert!(
+        parsed
+            .debug
+            .as_deref()
+            .is_some_and(|debug| debug.contains("the trial source is broken")),
+        "{parsed:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn proxy_accumulates_the_path_and_keeps_the_correlation() -> Result<()> {
+    let mut trial = start("").await?;
+    let mut client = client(&trial).await?;
+    let correlation = "chain-test-correlation";
+    let mut request = tonic::Request::new(ProxyRequest {
+        address: trial.grpc.to_string(),
+        fail_public: true,
+        ..ProxyRequest::default()
+    });
+    request
+        .metadata_mut()
+        .insert("x-correlation-id", correlation.parse()?);
+    let error = client.proxy(request).await.expect_err("the call fails");
+    assert_eq!(error.code(), tonic::Code::NotFound);
+    let parsed = details(&error);
+    assert_eq!(parsed.path.as_deref(), Some("trial/trial"));
+    let lines = trial.output_with(correlation, 2).await;
+    assert!(
+        lines.len() >= 2,
+        "the correlation is not in both hops: {lines:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn stream_delivers_all_messages() -> Result<()> {
+    let trial = start("").await?;
+    let mut client = client(&trial).await?;
+    let mut stream = client
+        .count_down(trial::contract::generated::CountDownRequest { from: 3, count: 3 })
+        .await?
+        .into_inner();
+    let mut numbers = Vec::new();
+    while let Some(message) = stream.message().await? {
+        numbers.push(String::from_utf8(message.payload)?);
+    }
+    assert_eq!(numbers, vec!["3", "4", "5"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_concurrent_limit_rejects_the_extra_call() -> Result<()> {
+    let trial = start("    concurrentRequestsLimit: 1\n").await?;
+    let mut first = client(&trial).await?;
+    let mut second = client(&trial).await?;
+    let slow = tokio::spawn(async move {
+        first
+            .uni_calling(TrialMessage {
+                delay_ms: 400,
+                ..TrialMessage::default()
+            })
+            .await
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let error = second
+        .uni_calling(TrialMessage::default())
+        .await
+        .expect_err("the limit is reached");
+    assert_eq!(error.code(), tonic::Code::ResourceExhausted);
+    slow.await??;
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_deadline_is_enforced_on_the_server() -> Result<()> {
+    let mut trial = start("").await?;
+    let mut client = client(&trial).await?;
+    // Прогрев: к моменту крайнего срока соединение уже установлено.
+    client.uni_calling(TrialMessage::default()).await?;
+    let mut request = tonic::Request::new(TrialMessage {
+        delay_ms: 2000,
+        ..TrialMessage::default()
+    });
+    request.set_timeout(Duration::from_millis(200));
+    let error = client
+        .uni_calling(request)
+        .await
+        .expect_err("the deadline is exceeded");
+    // Сервер отменяет обработчик по токену; клиент видит отмену, а свой крайний срок
+    // типовой клиент платформы превращает в `DEADLINE_EXCEEDED` на своей стороне.
+    assert_eq!(error.code(), tonic::Code::Cancelled);
+    let lines = trial.output_with("incoming call failed", 1).await;
+    assert!(
+        !lines.is_empty(),
+        "the cancelled call is not in the journal"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn control_streams_the_journal_and_stops_the_instance() -> Result<()> {
+    let mut trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let context = CallContext::root();
+    control
+        .change_global_logging(
+            &context,
+            ChangeGlobalLoggingCommand {
+                level: LogLevel::Debug as i32,
+                template: None,
+            },
+        )
+        .await?;
+    let mut logs = control.consume_logs(&context, LogLevel::Trace).await?;
+    let mut client = client(&trial).await?;
+    let _ = client
+        .uni_calling(TrialMessage {
+            fail_public: true,
+            ..TrialMessage::default()
+        })
+        .await;
+    let message = tokio::time::timeout(
+        Duration::from_secs(3),
+        futures_util::StreamExt::next(&mut logs),
+    )
+    .await?
+    .ok_or("the log stream is closed")??;
+    assert!(!message.message.is_empty());
+
+    control
+        .halt(
+            &context,
+            HaltCommand {
+                delay: None,
+                message: Some("stopped by the test".to_owned()),
+                fail_fast: false,
+                inflate_memory: false,
+            },
+        )
+        .await?;
+    let code = trial.wait_exit().await?;
+    assert_eq!(code, 0, "the instance did not stop cleanly");
+    Ok(())
+}

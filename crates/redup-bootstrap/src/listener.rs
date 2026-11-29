@@ -4,11 +4,11 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
+use axum::Router;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::info_source::InfoSource;
-use crate::rest_config::RestConfig;
 use crate::snapshot::Snapshot;
 use crate::telemetry::Telemetry;
 
@@ -37,23 +37,28 @@ impl axum::extract::FromRef<Routes> for SnapshotSource {
 }
 
 impl Listener {
-    /// Открывает порт и начинает отвечать на запросы. Порт 0 выбирает свободный порт — адрес
-    /// сообщает [`Listener::address`].
-    pub(crate) async fn bind(config: &RestConfig, routes: Routes) -> Result<Self, io::Error> {
-        let address = resolve(config).await?;
+    /// Открывает порт `port` на хосте `host` и начинает отвечать на запросы роутером `router`.
+    /// Порт 0 выбирает свободный порт — адрес сообщает [`Listener::address`]. `what` — название
+    /// слушателя в журнале.
+    pub(crate) async fn bind(
+        host: &str,
+        port: u16,
+        router: Router,
+        what: &'static str,
+    ) -> Result<Self, io::Error> {
+        let address = resolve(host, port).await?;
         let listener = tokio::net::TcpListener::bind(address).await?;
         let address = listener.local_addr()?;
         let shutdown = CancellationToken::new();
         let stopped = shutdown.clone();
-        let router = crate::routes::router(routes);
         let task = tokio::spawn(async move {
             let stopped = async move { stopped.cancelled_owned().await };
             let serving = axum::serve(listener, router).with_graceful_shutdown(stopped);
             if let Err(error) = serving.await {
-                tracing::error!(%error, "the REST listener stopped with an error");
+                tracing::error!(%error, listener = what, "the listener stopped with an error");
             }
         });
-        tracing::info!(%address, "the REST listener is up");
+        tracing::info!(%address, listener = what, "the listener is up");
         Ok(Self {
             address,
             shutdown,
@@ -73,9 +78,7 @@ impl Listener {
     }
 }
 
-async fn resolve(config: &RestConfig) -> io::Result<SocketAddr> {
-    let host = config.host();
-    let port = config.port();
+async fn resolve(host: &str, port: u16) -> io::Result<SocketAddr> {
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(SocketAddr::new(ip, port));
     }

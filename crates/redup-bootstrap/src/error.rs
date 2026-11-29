@@ -62,6 +62,11 @@ pub enum Error {
         /// Действие, которое невозможно: `be started`, `be stopped`.
         action: &'static str,
     },
+    /// gRPC-службы не привязались или отражение не собралось.
+    Grpc {
+        /// Ошибка привязки инфраструктурных служб.
+        source: ModuleError,
+    },
     /// Телеметрию не удалось завести.
     Telemetry {
         /// Что не удалось: `register the platform metrics`, `start the trace export`.
@@ -104,6 +109,7 @@ impl fmt::Display for Error {
             Self::State { action } => {
                 write!(f, "the instance cannot {action} in its current state")
             }
+            Self::Grpc { source } => write!(f, "the gRPC server failed to start: {source}"),
             Self::Telemetry { action, source } => {
                 write!(f, "telemetry failed to {action}: {source}")
             }
@@ -117,6 +123,7 @@ impl std::error::Error for Error {
             Self::Config { problems, .. } => Some(problems),
             Self::Create { source, .. }
             | Self::Start { source, .. }
+            | Self::Grpc { source }
             | Self::Telemetry { source, .. } => Some(source.as_ref()),
             Self::Bind { source, .. } => Some(source),
             _ => None,

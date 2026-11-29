@@ -1,1 +1,20 @@
 //! Фабрика клиентов gRPC и клиенты инфраструктурных контрактов.
+//!
+//! Клиент создаётся только фабрикой: она даёт всем каналам настройки `grpc.client`, продолжает
+//! цепочку заголовков и трассировки, учитывает исходящую нагрузку и записывает неудачи с
+//! ограничением частоты.
+
+mod clients;
+mod config;
+mod error;
+mod factory;
+mod load;
+mod log;
+mod stream;
+
+pub use clients::{ControlClient, HealthClient, InfoClient, MetricsClient};
+pub use config::{ClientConfig, KeepAliveConfig, KeepAlivePolicy};
+pub use error::{ClientError, code_name};
+pub use factory::{ClientFactory, Settings};
+pub use load::{CallLoad, LoadGuard, NoLoad};
+pub use stream::GuardedStream;

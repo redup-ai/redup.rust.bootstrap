@@ -11,7 +11,8 @@ Proto-файлы инфраструктурных служб платформы.
 | `grpc/health/v1/health.proto` | Проверка состояния по стандарту gRPC | [grpc-proto](https://github.com/grpc/grpc-proto) |
 | `google/api/annotations.proto`, `google/api/http.proto` | Правила вызова методов gRPC по HTTP | [googleapis](https://github.com/googleapis/googleapis) |
 
-Файлы gRPC и Google скопированы без изменений и распространяются по Apache License 2.0.
+Файлы gRPC и Google скопированы без изменений; из `health.proto` удалена неиспользуемая опция
+пространства имён другого языка. Распространяются по Apache License 2.0.
 
 ## Правила
 

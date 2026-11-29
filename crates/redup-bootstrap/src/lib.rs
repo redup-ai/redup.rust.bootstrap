@@ -89,6 +89,8 @@ mod dependency;
 mod detection;
 mod entry;
 mod error;
+mod grpc_config;
+mod grpc_server;
 mod halt;
 mod info_source;
 mod init_policy;
@@ -118,6 +120,7 @@ pub use crate::context::Context;
 pub use crate::control_config::ControlConfig;
 pub use crate::dependency::{CustomProbe, DependencyBuilder, Init};
 pub use crate::error::{Error, ModuleError};
+pub use crate::grpc_config::{ErrorConfig, GrpcConfig};
 pub use crate::instance::{Instance, State};
 pub use crate::link::Link;
 pub use crate::module::Module;
@@ -134,7 +137,12 @@ pub use crate::telemetry::{
 pub use crate::watch_mode::WatchMode;
 pub use crate::watchers_config::WatchersConfig;
 pub use async_trait::async_trait;
+
 pub use redup_abstractions::{
     Attempt, Dependency, DependencyRole, DependencyState, Health, Observation, Phase, Probe,
     ProbeSettings, Problem,
 };
+/// Клиенты gRPC: типы контрактов и фабрика нужны авторам модулей.
+pub use redup_bootstrap_client as client;
+/// Контракты и контракт ошибки gRPC: типы нужны авторам модулей.
+pub use redup_bootstrap_grpc as grpc;

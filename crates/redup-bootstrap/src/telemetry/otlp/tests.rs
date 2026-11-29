@@ -94,7 +94,8 @@ async fn journal_line(headers: HeaderMap) -> ((TraceId, SpanId), (String, String
     let exported;
     {
         let _default = tracing::subscriber::set_default(subscriber);
-        let span = open_with(&headers, "/readyz", "GET", FRESH_TRACE, FRESH_SPAN);
+        let opened = open_with(&headers, "/readyz", "GET", FRESH_TRACE, FRESH_SPAN);
+        let span = opened.span;
         let context = span.context();
         let span_context = context.span().span_context().clone();
         assert!(span_context.is_valid(), "the layer is in the subscription");

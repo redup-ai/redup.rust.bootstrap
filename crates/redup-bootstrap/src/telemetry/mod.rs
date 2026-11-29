@@ -127,6 +127,16 @@ impl Telemetry {
         self.load.clone().run(token)
     }
 
+    /// Записывает начало входящего gRPC-вызова.
+    pub(crate) fn grpc_started(&self, kind: redup_bootstrap_grpc::CallKind) {
+        self.platform.grpc_started(kind);
+    }
+
+    /// Записывает завершение входящего gRPC-вызова.
+    pub(crate) fn grpc_handled(&self, method: &str, code: tonic::Code) {
+        self.platform.grpc_handled(method, code);
+    }
+
     /// Записывает длительность запроса к пути инфраструктуры.
     pub(crate) fn rest_call(&self, elapsed: Duration) {
         self.platform.rest_call(elapsed);

@@ -44,6 +44,8 @@ pub(crate) struct Platform {
     max_fds: Gauge,
     http: Histogram,
     rest_call: Histogram,
+    grpc_started: Counter,
+    grpc_handled: Counter,
     dependency: [Gauge; 2],
     reported: Mutex<[u64; MIRRORED]>,
 }
@@ -167,6 +169,14 @@ impl Platform {
             "Длительность запросов к путям инфраструктуры, в миллисекундах.",
             Some(HistogramConfig::DEFAULT.to_vec()),
         )?;
+        let grpc_started = registry.counter(
+            "grpc_server_started",
+            "Число начатых входящих gRPC-вызовов по видам.",
+        )?;
+        let grpc_handled = registry.counter(
+            "grpc_server_handled",
+            "Число завершённых входящих gRPC-вызовов по методам и кодам завершения.",
+        )?;
         // Счётчики выходят с нулём до первой записи: ряд с нулём читается так же, как с значением.
         for counter in work.iter().chain(&total).chain([&cpu]) {
             counter.increment(0);
@@ -184,9 +194,30 @@ impl Platform {
             max_fds,
             http,
             rest_call,
+            grpc_started,
+            grpc_handled,
             dependency,
             reported: Mutex::new([0; MIRRORED]),
         })
+    }
+
+    /// Записывает начало входящего gRPC-вызова вида `kind` (фоновые вызовы — `unary`, если вид
+    /// неизвестен).
+    pub(crate) fn grpc_started(&self, kind: redup_bootstrap_grpc::CallKind) {
+        let labels = Labels::new().with("grpc_type", kind.name());
+        if let Ok(counter) = self.grpc_started.with(labels) {
+            counter.increment(1);
+        }
+    }
+
+    /// Записывает завершение входящего gRPC-вызова: полный путь метода и код.
+    pub(crate) fn grpc_handled(&self, method: &str, code: tonic::Code) {
+        let labels = Labels::new()
+            .with("grpc_method", method)
+            .with("grpc_code", redup_bootstrap_client::code_name(code));
+        if let Ok(counter) = self.grpc_handled.with(labels) {
+            counter.increment(1);
+        }
     }
 
     /// Записывает длительность запроса к пути инфраструктуры.

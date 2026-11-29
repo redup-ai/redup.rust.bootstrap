@@ -22,7 +22,7 @@ const STARTUP: Duration = Duration::from_secs(20);
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Число модулей эталонной службы.
-const MODULES: u64 = 2;
+const MODULES: u64 = 3;
 
 /// Уровни человекочитаемой строки с дополнением до ширины пять.
 const HUMAN_LEVELS: [&str; 6] = ["TRACE", "DEBUG", "INFO ", "WARN ", "ERROR", "FATAL"];
@@ -616,7 +616,7 @@ async fn journal_writes_json_lines() -> Result<()> {
         .filter(|line| line["Message"] == "module started")
         .filter_map(|line| line["EventProperties"]["module"].as_str())
         .collect();
-    assert_eq!(started, ["Storage", "Worker"]);
+    assert_eq!(started, ["Storage", "Worker", "Api"]);
     assert!(
         parsed
             .iter()
@@ -669,7 +669,7 @@ async fn journal_writes_human_readable_lines() -> Result<()> {
     }
 
     // Сообщение стоит после колонок уровня и корреляции; свойства дописаны в конце строки.
-    let expected = format!("the instance is running service=trial version={VERSION} modules=2");
+    let expected = format!("the instance is running service=trial version={VERSION} modules=3");
     let running = journal
         .iter()
         .find(|line| line.get(39..) == Some(expected.as_str()))

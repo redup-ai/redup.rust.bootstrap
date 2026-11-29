@@ -19,6 +19,11 @@ impl Apoptosis {
         Self { enabled, halt }
     }
 
+    /// Включена ли защита в конфигурации.
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
     /// Сообщить, что памяти не хватит и это не исправить. Первый отчёт запускает апоптоз.
     pub fn report(&self, reason: impl Into<String>) {
         let reason = reason.into();

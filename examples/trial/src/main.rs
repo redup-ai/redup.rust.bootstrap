@@ -4,16 +4,14 @@
 //! Сборка показывает, как связи передаются значениями: обработчик получает хранилище ссылкой.
 //! Каталог с конфигурацией задаёт переменная `TRIAL_CONFIG`.
 
-mod storage;
-mod worker;
-
 use std::process::ExitCode;
 
 use redup_bootstrap::{Builder, Error, Service};
 use redup_config::Source;
 
-use crate::storage::Storage;
-use crate::worker::Worker;
+use trial::api::Api;
+use trial::storage::Storage;
+use trial::worker::Worker;
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -33,5 +31,6 @@ async fn assemble(source: &Source, service: &Service) -> Result<redup_bootstrap:
     let mut builder = Builder::new(source, service.clone())?;
     let storage = builder.add::<Storage>(()).await?;
     builder.add::<Worker>(storage).await?;
+    builder.add::<Api>(()).await?;
     Ok(builder.build())
 }

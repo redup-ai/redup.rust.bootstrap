@@ -4,7 +4,7 @@ use redup_abstractions::{Health, Phase};
 use redup_bootstrap::{Context, Module, ModuleError, NoSettings, async_trait};
 
 /// Хранилище. Здесь оно только сообщает, что готово; обработчик получает его по связи.
-pub(crate) struct Storage {
+pub struct Storage {
     health: Health,
 }
 

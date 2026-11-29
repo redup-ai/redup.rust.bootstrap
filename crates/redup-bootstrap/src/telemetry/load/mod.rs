@@ -124,6 +124,12 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+impl redup_bootstrap_client::CallLoad for Load {
+    fn begin(&self) -> redup_bootstrap_client::LoadGuard {
+        redup_bootstrap_client::LoadGuard::new(self.work(LoadKind::Outgoing))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::panic::AssertUnwindSafe;

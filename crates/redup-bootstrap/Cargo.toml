@@ -15,6 +15,15 @@ categories = ["rust-patterns"]
 otlp = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
 
 [dependencies]
+redup-bootstrap-client = { workspace = true }
+redup-bootstrap-grpc = { workspace = true }
+futures-util = "0.3"
+bytes = { workspace = true }
+http = { workspace = true }
+http-body = { workspace = true }
+pin-project-lite = { workspace = true }
+prost-types = { workspace = true }
+tonic = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
 opentelemetry = { workspace = true, optional = true }
@@ -27,6 +36,7 @@ redup-config-derive = { workspace = true }
 redup-primitives = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 tokio-util = { workspace = true }
+tokio-stream = { workspace = true }
 prometheus-client = { workspace = true }
 time = { workspace = true, features = ["formatting"] }
 tracing = { workspace = true }
@@ -39,11 +49,11 @@ serde_json = { workspace = true }
 http-body-util = { workspace = true }
 tempfile = { workspace = true }
 tokio-util = { workspace = true }
+tokio-stream = { workspace = true }
 tower = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "test-util"] }
 # Тесты экспорта: приёмник OTLP на локальном сокете.
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic", "trace"] }
-tokio-stream = { version = "0.1", default-features = false, features = ["net"] }
 tonic = { version = "0.14", default-features = false, features = ["codegen", "router", "transport"] }
 
 [lints]

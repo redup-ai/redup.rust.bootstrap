@@ -23,6 +23,8 @@ repository = "https://github.com/redup-ai/redup.rust.bootstrap"
 redup-abstractions = { path = "crates/redup-abstractions", version = "0.1.0" }
 redup-config = { path = "crates/redup-config", version = "0.1.0" }
 redup-bootstrap = { path = "crates/redup-bootstrap", version = "0.1.0" }
+redup-bootstrap-grpc = { path = "crates/redup-bootstrap-grpc", version = "0.1.0" }
+redup-bootstrap-client = { path = "crates/redup-bootstrap-client", version = "0.1.0" }
 redup-config-derive = { path = "crates/redup-config-derive", version = "0.1.0" }
 redup-primitives = { path = "crates/redup-primitives", version = "0.1.0" }
 # Асинхронность платформы — Tokio: каналы состояния и токен отмены в контрактах, сигналы, время
@@ -31,8 +33,32 @@ tokio = { version = "1.54", default-features = false, features = ["rt", "signal"
 tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 # Асинхронные точки контрактов вызываются через `dyn`: макрос упаковывает будущее значение.
 async-trait = "0.1"
-# HTTP-слушатель инфраструктурных путей (`/readyz`, `/livez`): общий роутер платформы.
-axum = { version = "0.8", default-features = false, features = ["http1", "matched-path", "tokio"] }
+# HTTP-слушатель инфраструктурных путей (`/readyz`, `/livez`) и gRPC на общем роутере: HTTP/1
+# для REST и HTTP/2 для gRPC.
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "matched-path", "tokio"] }
+# gRPC: сервер и клиент tonic. Возможность `gzip` — сжатие сообщений.
+tonic = { version = "0.14.9", default-features = false, features = ["transport", "router", "codegen", "gzip", "deflate"] }
+# Кодек protobuf для tonic.
+tonic-prost = "0.14.9"
+# Типы `google.rpc.Status` и его details: контракт ошибки.
+tonic-types = "0.14.9"
+# Отражение gRPC: выгрузка proto-файлов клиенту.
+tonic-reflection = "0.14.9"
+# Сообщения protobuf и известные типы (`Timestamp`, `Duration`).
+prost = "0.14.6"
+prost-types = "0.14.6"
+# Потоки tokio: обёртки серверных и клиентских стримов.
+tokio-stream = { version = "0.1", features = ["sync"] }
+# Запросы и ответы HTTP в слое gRPC: заголовки и расширения.
+http = "1"
+# Тела HTTP-ответов в слое gRPC: чтение и подмена трейлеров.
+http-body = "1"
+bytes = "1"
+# Обёртки тел и будущих значений без `unsafe`.
+pin-project-lite = "0.2"
+futures-core = "0.3"
+# Кодогенерация gRPC из proto-файлов для `build.rs`.
+tonic-prost-build = "0.14.9"
 # Журнал: события платформы; подписку и форматы настраивает ядро.
 tracing = "0.1"
 # Журнал: реестр слоёв, на который ставится собственный слой платформы.

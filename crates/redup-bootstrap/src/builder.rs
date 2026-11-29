@@ -1,5 +1,9 @@
 //! Сборка инстанса.
 
+use std::sync::Arc;
+
+use redup_bootstrap_client::{CallLoad, ClientFactory, Settings as ClientSettings};
+use redup_bootstrap_grpc::{Binder, CompressionSettings, ServerSettings};
 use redup_config::{Config, Problem, Source, load, status};
 use tokio_util::sync::CancellationToken;
 
@@ -29,6 +33,8 @@ pub(crate) struct Assembled {
     pub(crate) service: Service,
     pub(crate) token: CancellationToken,
     pub(crate) halt: Halt,
+    pub(crate) instance_id: String,
+    pub(crate) grpc: Binder,
 }
 
 /// Сборка инстанса: читает конфигурацию, ставит журнал, создаёт модули в порядке объявления и
@@ -47,6 +53,9 @@ pub struct Builder {
     config: BootstrapConfig,
     token: CancellationToken,
     halt: Halt,
+    instance_id: String,
+    grpc: Binder,
+    clients: Arc<ClientFactory>,
 }
 
 impl Builder {
@@ -62,6 +71,13 @@ impl Builder {
         let telemetry = Telemetry::install(&service, &config)?;
         let warnings = Self::warned("Bootstrap", &loaded.warnings);
         let configs = vec![ConfigRecord::new("Bootstrap", status(&config), warnings)];
+        let instance_id = uuid::Uuid::new_v4().to_string();
+        let (server_settings, client_settings) = settings(&config, &instance_id);
+        let grpc = Binder::new(server_settings);
+        let clients = Arc::new(ClientFactory::new(
+            client_settings,
+            Arc::new(telemetry.load()) as Arc<dyn CallLoad>,
+        ));
         Ok(Self {
             source: source.clone(),
             service,
@@ -72,6 +88,9 @@ impl Builder {
             config,
             token: CancellationToken::new(),
             halt: Halt::new(),
+            instance_id,
+            grpc,
+            clients,
         })
     }
 
@@ -99,6 +118,8 @@ impl Builder {
             service: self.service,
             token: self.token,
             halt: self.halt,
+            instance_id: self.instance_id,
+            grpc: self.grpc,
         })
     }
 
@@ -153,7 +174,11 @@ impl Builder {
             self.token.child_token(),
             apoptosis,
             stopper,
-            &self.telemetry,
+            crate::context::Platform {
+                telemetry: &self.telemetry,
+                grpc: &self.grpc,
+                clients: &self.clients,
+            },
         );
         let module = M::create(value, args, &mut context)
             .await
@@ -186,4 +211,22 @@ impl Builder {
 
 fn module_owner(module: &'static str) -> String {
     format!("module '{module}'")
+}
+
+/// Настройки gRPC для сборки: сервер из секции `grpc`, клиенты — из неё же или умолчаний.
+fn settings(config: &BootstrapConfig, instance_id: &str) -> (ServerSettings, ClientSettings) {
+    let grpc = config.grpc().cloned().unwrap_or_default();
+    let server = ServerSettings {
+        compression: CompressionSettings::server(grpc.default_compression()),
+        concurrent_limit: grpc.concurrent_requests_limit().map(|limit| limit as usize),
+    };
+    let client = ClientSettings {
+        channel: grpc.client().clone(),
+        unary_timeout: grpc.default_time_out(),
+        stream_timeout: grpc.default_stream_time_out(),
+        compression: grpc.default_compression(),
+        compression_threshold: grpc.compression_threshold(),
+        instance_id: instance_id.to_owned(),
+    };
+    (server, client)
 }

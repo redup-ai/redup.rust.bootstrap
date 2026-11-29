@@ -102,7 +102,8 @@ async fn instrument(State(routes): State<Routes>, request: Request, next: Next) 
         .extensions()
         .get::<MatchedPath>()
         .map_or_else(|| UNMATCHED.to_owned(), |path| path.as_str().to_owned());
-    let span = request::open(request.headers(), &route, method.as_str());
+    let opened = request::open(request.headers(), &route, method.as_str());
+    let span = opened.span;
     let outcome = next.run(request).instrument(span.clone()).await;
     let status = outcome.status().as_u16();
     // Код ответа — целое число: так его записывают в атрибуты отрезка трассировки.
