@@ -19,7 +19,24 @@ repository = "https://github.com/redup-ai/redup.rust.bootstrap"
 
 # Общий список версий зависимостей. Крейт ссылается на него строкой `имя.workspace = true`.
 [workspace.dependencies]
+# Собственный крейт. Версия требования повторяет версию workspace: при релизе меняются обе.
+redup-config-derive = { path = "crates/redup-config-derive", version = "0.1.0" }
+redup-primitives = { path = "crates/redup-primitives", version = "0.1.0" }
+# Для макроса `Config` крейта redup-config.
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = "3.0"
+# Флаговые значения конфигурации: redup-config связывает типы макроса `bitflags` с узлами.
+bitflags = "2"
+# Каталоги для сценарных тестов redup-config.
+tempfile = "3"
+# Дата и время: момент времени в redup-primitives, дата и время суток в redup-config.
 time = "0.3.55"
+# Идентификатор UUID как значение конфигурации.
+uuid = "1"
+# Разбор YAML для redup-config: события с номерами строк. Распознавание кодировок не нужно:
+# файлы читаются как UTF-8 ещё до разбора.
+yaml-rust2 = { version = "0.13", default-features = false }
 
 # Правила для всех крейтов. Крейт подключает их строкой `[lints] workspace = true`.
 [workspace.lints.rust]

@@ -8,7 +8,7 @@ pub struct Hash128Error;
 
 impl fmt::Display for Hash128Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("expected 1 to 32 hexadecimal digits")
+        f.write_str("expected 32 hexadecimal digits")
     }
 }
 
@@ -20,9 +20,6 @@ mod tests {
 
     #[test]
     fn message_is_in_english() {
-        assert_eq!(
-            Hash128Error.to_string(),
-            "expected 1 to 32 hexadecimal digits"
-        );
+        assert_eq!(Hash128Error.to_string(), "expected 32 hexadecimal digits");
     }
 }

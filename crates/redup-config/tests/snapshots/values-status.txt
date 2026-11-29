@@ -1,0 +1,20 @@
+Values
+├─Id = 01234567-89ab-cdef-0123-456789abcdef
+├─Hash = 000000000000000000000000deadbeef
+├─Header = 504B03
+├─Since = 2024.01.02
+├─At = 15:04:05
+├─Moment = 2024-01-02 03:04:05Z
+├─Layers = all
+├─Build = none
+├─Holidays
+│ ├─0 = 2024.01.02
+│ ╰─1 = 2024.01.03
+├─Hashes
+│ ╰─main = 000000000000000000000000deadbeef
+├─Optional = docDic
+├─Directory = /var/lib
+├─Storage
+│ ├─Directory = ''
+│ ╰─Limit = 0
+╰─Delivery = post

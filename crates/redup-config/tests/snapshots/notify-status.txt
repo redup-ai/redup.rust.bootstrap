@@ -1,0 +1,18 @@
+Notify
+├─Port = 8443
+├─Timeout = 1m30s
+├─Delivery = pickup
+├─Channel = post
+├─Storage
+│ ├─Directory = /var/lib/attachments
+│ ╰─Limit = 1Gi
+├─Recipients
+│ ╰─0
+│   ├─Name = ops
+│   ╰─Address = ops@example.com
+├─Labels
+│ ├─team = infra
+│ ╰─tier = gold
+├─Password = *****
+├─Secrets = *****
+╰─Message = строка\nещё\tс табуляцией

@@ -8,14 +8,14 @@
 
 ## Состояние
 
-Проект в разработке, опубликованных версий нет. Реализован первый крейт — `redup-primitives`.
-Остальные наполняются по этапам, каждый этап заканчивается публикацией версии.
+Проект в разработке, опубликованных версий нет. Реализованы крейты `redup-primitives`, `redup-config`
+и `redup-config-derive`. Остальные наполняются по этапам, каждый этап заканчивается публикацией версии.
 
 ## Состав
 
 | Слой | Крейты |
 |---|---|
-| Примитивы | `redup-primitives`, `redup-abstractions`, `redup-config` |
+| Примитивы | `redup-primitives`, `redup-abstractions`, `redup-config`, `redup-config-derive` |
 | Кодогенерация | `redup-stubgen`, `redup-stubgen-runtime` |
 | Командная строка | `redup-cliar`, `redup-cliar-mcp` |
 | Транспорт | `redup-bootstrap-grpc`, `redup-bootstrap-client` |
@@ -35,6 +35,7 @@
 | [Контракты](proto/README.md) | Службы `Info`, `Control`, `Metrics`, `Health` |
 | [Эталоны](contracts/README.md) | Внешние форматы: журнал, метрики, тело ошибки |
 | [redup-primitives](crates/redup-primitives/README.md) | Адрес службы, размер, длительность, момент времени, отпечаток, запись для человека |
+| [redup-config](crates/redup-config/README.md) | Типизированная конфигурация: чтение, строгость, проверка, выгрузка с комментариями |
 
 Документация написана на русском языке, сообщения журнала и ошибок — на английском.
 

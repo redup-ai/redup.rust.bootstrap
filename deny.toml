@@ -11,7 +11,9 @@ ignore = []
 confidence-threshold = 0.8
 # Список пополняется осознанно: лицензия добавляется вместе с зависимостью, которая её требует.
 # Двойная лицензия `MIT OR Apache-2.0` проходит по `MIT`.
-allow = ["MIT"]
+# `Unicode-3.0` — unicode-ident (через proc-macro2 и syn, макрос `Config`);
+# `Zlib` — foldhash (через hashlink у yaml-rust2, разбор YAML для конфигурации).
+allow = ["MIT", "Unicode-3.0", "Zlib"]
 
 # Несколько версий одной зависимости в дереве — предупреждение.
 [bans]

@@ -5,11 +5,15 @@ use std::str::FromStr;
 
 use crate::hash128_error::Hash128Error;
 
+/// Число шестнадцатеричных цифр в записи отпечатка.
+const DIGITS: usize = 32;
+
 /// Отпечаток в 128 бит.
 ///
 /// Запись — 32 шестнадцатеричные цифры в нижнем регистре: `3f2504e04f8941d39a0c0305e82c3301`.
-/// При чтении регистр не важен, ведущие нули можно опустить, допускается префикс `0x`. Байты идут
-/// в порядке big-endian: запись читается так же, как эти байты при просмотре.
+/// При чтении регистр не важен и допускается префикс `0x`; цифр должно быть ровно 32 — короче
+/// или длиннее ошибка. Байты идут в порядке big-endian: запись читается так же, как эти байты
+/// при просмотре.
 ///
 /// ```
 /// # use redup_primitives::Hash128;
@@ -18,6 +22,7 @@ use crate::hash128_error::Hash128Error;
 /// assert_eq!(Hash128::from(0xdead_beef).to_string(), "000000000000000000000000deadbeef");
 /// assert_eq!(hash.to_bytes().len(), 16);
 /// assert!(Hash128::ZERO.is_zero());
+/// assert!("deadbeef".parse::<Hash128>().is_err());
 /// # Ok::<(), redup_primitives::Hash128Error>(())
 /// ```
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -51,16 +56,14 @@ impl FromStr for Hash128 {
             .strip_prefix("0x")
             .or_else(|| text.strip_prefix("0X"))
             .unwrap_or(text);
-        if digits.is_empty() || digits.len() > 32 {
+        if digits.len() != DIGITS {
             return Err(Hash128Error);
         }
+        // 32 цифры — это ровно 128 бит: переполнения не бывает.
         let mut value: u128 = 0;
         for byte in digits.bytes() {
-            let digit = u128::from(char::from(byte).to_digit(16).ok_or(Hash128Error)?);
-            value = value
-                .checked_mul(16)
-                .and_then(|value| value.checked_add(digit))
-                .ok_or(Hash128Error)?;
+            let digit = char::from(byte).to_digit(16).ok_or(Hash128Error)?;
+            value = value * 16 + u128::from(digit);
         }
         Ok(Self(value))
     }
@@ -108,11 +111,12 @@ mod tests {
     }
 
     #[test]
-    fn reads_without_leading_zeros_and_with_0x_prefix() {
-        assert_eq!(read("ff"), read("000000000000000000000000000000ff"));
-        assert_eq!(read("0x1f"), read("1F"));
-        assert_eq!(read("0X1F"), Hash128::from(31_u128));
-        assert_eq!(read("0"), Hash128::ZERO);
+    fn reads_leading_zeros_and_0x_prefix() {
+        let ff = read("000000000000000000000000000000ff");
+        assert_eq!(read("0x000000000000000000000000000000FF"), ff);
+        assert_eq!(read("0X000000000000000000000000000000ff"), ff);
+        assert_eq!(ff, Hash128::from(255_u128));
+        assert_eq!(read("00000000000000000000000000000000"), Hash128::ZERO);
         assert_eq!(
             read("ffffffffffffffffffffffffffffffff"),
             Hash128::from(u128::MAX)
@@ -126,11 +130,20 @@ mod tests {
             "0x",
             "0X",
             "xyz",
-            " 1f",
-            "1f ",
-            "1f-",
+            " 3f2504e04f8941d39a0c0305e82c3301",
+            "3f2504e04f8941d39a0c0305e82c3301 ",
+            "3f2504e04f8941d39a0c0305e82c330g",
+            "3f2504e04f8941d39a0c0305e82c3301-",
             "3f2504e04f8941d39a0c0305e82c33011",
             "000000000000000000000000000000000",
+            // Нет ведущих нулей: цифр меньше 32.
+            "0",
+            "1f",
+            "ff",
+            "deadbeef",
+            "0x1f",
+            "000000000000000000000000000000f",
+            "3f2504e04f8941d39a0c0305e82c330",
         ] {
             assert_eq!(text.parse::<Hash128>(), Err(Hash128Error), "read {text:?}");
         }
@@ -188,7 +201,7 @@ mod tests {
     fn zero_hash_is_the_unset_value() {
         assert!(Hash128::ZERO.is_zero());
         assert!(Hash128::default().is_zero());
-        assert!(!read("1").is_zero());
+        assert!(!read("00000000000000000000000000000001").is_zero());
         assert_eq!(
             format!("{:?}", Hash128::from(1_u128)),
             "Hash128(00000000000000000000000000000001)"

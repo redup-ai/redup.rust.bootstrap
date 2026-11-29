@@ -1,0 +1,11 @@
+Notify
+├─Port = 4200
+├─Timeout = 30s
+├─Delivery = post
+├─Channel = courier
+├─Storage = (null)
+├─Recipients = []
+├─Labels = {}
+├─Password = *****
+├─Secrets = *****
+╰─Message = ''
