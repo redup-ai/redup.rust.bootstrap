@@ -1,24 +1,17 @@
 //! Контракт эталонной службы и её gRPC-служба.
 
-use std::pin::Pin;
-
-use futures_core::Stream;
 use redup_bootstrap::client::{ClientError, ClientFactory};
 use redup_bootstrap::grpc::{
-    CHAIN_LEVEL_HEADER, CORRELATION_HEADER, CallContext, CompressionSettings, GrpcService, Method,
-    TRACEPARENT_HEADER,
+    CHAIN_LEVEL_HEADER, CORRELATION_HEADER, CallContext, TRACEPARENT_HEADER,
 };
 use redup_primitives::Address;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
 
 pub mod generated {
-    #![allow(missing_docs, unreachable_pub, clippy::all)]
-    include!(concat!(env!("OUT_DIR"), "/trial.v1.rs"));
+    #![allow(missing_docs, unreachable_pub, clippy::all, non_upper_case_globals)]
+    include!(concat!(env!("OUT_DIR"), "/contracts.rs"));
 }
-
-/// Набор дескрипторов контракта — для отражения gRPC.
-pub const DESCRIPTORS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/trial.bin"));
 
 /// Реализация эталонной службы.
 pub struct TrialService {
@@ -34,9 +27,6 @@ impl TrialService {
 
 #[tonic::async_trait]
 impl generated::trial_server::Trial for TrialService {
-    type CountDownStream =
-        Pin<Box<dyn Stream<Item = Result<generated::TrialMessage, Status>> + Send>>;
-
     async fn uni_calling(
         &self,
         request: Request<generated::TrialMessage>,
@@ -80,7 +70,7 @@ impl generated::trial_server::Trial for TrialService {
     async fn count_down(
         &self,
         request: Request<generated::CountDownRequest>,
-    ) -> Result<Response<Self::CountDownStream>, Status> {
+    ) -> Result<Response<tonic::codegen::BoxStream<generated::TrialMessage>>, Status> {
         let request = request.into_inner();
         let (sender, receiver) = tokio::sync::mpsc::channel(16);
         tokio::spawn(async move {
@@ -156,43 +146,5 @@ impl generated::trial_server::Trial for TrialService {
             .uni_calling(outgoing)
             .await
             .map_err(|status| ClientError::from(status).into_error().into())
-    }
-}
-
-impl<T> GrpcService for generated::trial_server::TrialServer<T>
-where
-    T: Send + Sync + 'static,
-{
-    const METHODS: &'static [Method] = &[
-        Method::new(
-            "/trial.v1.Trial/UniCalling",
-            redup_bootstrap::grpc::CallKind::Unary,
-        ),
-        Method::new(
-            "/trial.v1.Trial/CountDown",
-            redup_bootstrap::grpc::CallKind::ServerStreaming,
-        ),
-        Method::new(
-            "/trial.v1.Trial/Fail",
-            redup_bootstrap::grpc::CallKind::Unary,
-        ),
-        Method::new(
-            "/trial.v1.Trial/Proxy",
-            redup_bootstrap::grpc::CallKind::Unary,
-        ),
-    ];
-
-    fn configure(self, compression: &CompressionSettings) -> Self {
-        let server = if compression.accept_gzip {
-            self.accept_compressed(tonic::codec::CompressionEncoding::Gzip)
-                .accept_compressed(tonic::codec::CompressionEncoding::Deflate)
-        } else {
-            self
-        };
-        if compression.send_gzip {
-            server.send_compressed(tonic::codec::CompressionEncoding::Gzip)
-        } else {
-            server
-        }
     }
 }

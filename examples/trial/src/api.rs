@@ -3,7 +3,7 @@
 use redup_abstractions::Phase;
 use redup_bootstrap::{Context, Module, ModuleError, NoSettings, async_trait};
 
-use crate::contract::{DESCRIPTORS, TrialService, generated};
+use crate::contract::{TrialService, generated};
 
 /// Модуль эталонной gRPC-службы.
 pub struct Api {
@@ -22,7 +22,6 @@ impl Module for Api {
         grpc.bind(generated::trial_server::TrialServer::new(
             TrialService::new(clients.clone()),
         ))?;
-        grpc.register_descriptors(DESCRIPTORS);
         ctx.health().set(Phase::Serving);
         Ok(Self { _clients: clients })
     }

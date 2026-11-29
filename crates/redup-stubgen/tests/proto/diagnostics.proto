@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package stubgen.diagnostics.v1;
+
+// A service with broken markers.
+service BrokenService {
+  // [mcp] A stream is not a tool.
+  rpc Watch(Item) returns (stream Item);
+  // [anonymous] [optional-auth] Two authentication markers.
+  rpc Call(Item) returns (Item);
+  // [mcp:Bad-Name] Invalid tool name.
+  rpc Second(Item) returns (Item);
+  // [mcp:same] First duplicate.
+  rpc First(Item) returns (Item);
+  // [mcp:same] Second duplicate.
+  rpc Third(Item) returns (Item);
+  // [guidd] A typo.
+  rpc Fourth(Item) returns (Item);
+  // [dense] Dense belongs to a message.
+  rpc Fifth(Item) returns (Item);
+}
+
+// [guid] Guid belongs to a field.
+message Item {
+  // [flag] Flag belongs to an enum.
+  Mode mode = 1;
+  // [guid] Guid needs a string.
+  uint32 number = 2;
+  // [hash128] Hash needs bytes or string.
+  uint32 count = 3;
+  // A field in camelCase.
+  string camelCase = 4;
+}
+
+// A mode.
+enum Mode {
+  // No mode.
+  MODE_NONE = 0;
+}

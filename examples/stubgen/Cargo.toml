@@ -1,0 +1,22 @@
+[package]
+name = "stubgen-example"
+description = "Пример контракта, собранного помощником кодогенерации: маркеры, манифесты и сжатие."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+prost = { workspace = true }
+redup-bootstrap-grpc = { workspace = true }
+redup-stubgen-runtime = { workspace = true }
+tonic = { workspace = true }
+tonic-prost = { workspace = true }
+
+[build-dependencies]
+redup-stubgen = { workspace = true }
+
+[lints]
+workspace = true

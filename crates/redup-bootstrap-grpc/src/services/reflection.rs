@@ -36,12 +36,12 @@ pub(crate) fn bind(binder: &Binder) -> Result<(), PlatformError> {
     Ok(())
 }
 
-/// Наборы дескрипторов платформы и модулей.
+/// Наборы дескрипторов привязанных служб.
 fn descriptor_sets(binder: &Binder) -> Result<Vec<FileDescriptorSet>, PlatformError> {
-    let mut sets = Vec::with_capacity(binder.descriptors().len() + 1);
-    sets.push(decode(crate::contracts::DESCRIPTORS)?);
-    for descriptors in binder.descriptors() {
-        sets.push(decode(&descriptors)?);
+    let descriptors = binder.descriptors();
+    let mut sets = Vec::with_capacity(descriptors.len());
+    for descriptors in &descriptors {
+        sets.push(decode(descriptors)?);
     }
     Ok(sets)
 }

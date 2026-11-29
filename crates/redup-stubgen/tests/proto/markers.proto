@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package stubgen.markers.v1;
+
+import "google/protobuf/empty.proto";
+
+// Служба проверки маркеров.
+service StubService {
+  // [mcp:fetch_record] Return the record by its identifier.
+  rpc Get(Record) returns (Record) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // [mcp] Return the records selected by the filter.
+  rpc List(ListRequest) returns (ListResponse) {
+    option idempotency_level = IDEMPOTENT;
+  }
+  // [mcp:list_services] List the service names.
+  rpc Services(google.protobuf.Empty) returns (ListResponse);
+  // Stream the records one by one.
+  rpc Watch(ListRequest) returns (stream Record);
+  // [anonymous] Call without a token.
+  rpc Ping(Record) returns (Record);
+  // [optional-auth] Call with or without a token.
+  rpc Probe(Record) returns (Record);
+  // [step-up] Require a fresh authentication.
+  rpc Delete(Record) returns (Record);
+}
+
+// [dense] Record with identifiers and digests.
+message Record {
+  // [guid] Record identifier.
+  string id = 1;
+  // [guid] Parent record identifiers.
+  repeated string parents = 2;
+  // [hash128] Content digest.
+  optional string digest = 3;
+  // [hash128] Part digests.
+  repeated string digests = 4;
+  // [hash128] Raw content digest.
+  bytes raw_digest = 5;
+  // Record mode.
+  Mode mode = 6;
+}
+
+// List request: a nested field forbids flattening.
+message ListRequest {
+  // Record filter.
+  Filter filter = 1;
+}
+
+// Record filter.
+message Filter {
+  // Query text.
+  string query = 1;
+}
+
+// List response.
+message ListResponse {
+  // Found records.
+  repeated Record records = 1;
+}
+
+// [flag] Record modes.
+enum Mode {
+  // No mode.
+  MODE_NONE = 0;
+  // Read mode.
+  MODE_READ = 1;
+  // Write mode.
+  MODE_WRITE = 2;
+  // Both modes.
+  MODE_ALL = 3;
+  // Every bit.
+  MODE_EVERYTHING = -1;
+}

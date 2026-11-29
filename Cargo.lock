@@ -613,6 +613,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -811,6 +820,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pbjson-build"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ed4d5c6ae95e08ac768883c8401cf0e8deb4e6e1d6a4e1fd3d2ec4f0ec63200"
+dependencies = [
+ "heck",
+ "itertools 0.14.0",
+ "prost",
+ "prost-types",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -942,7 +963,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "811031bea65e5a401fb2e1f37d802cca6601e204ac463809a3189352d13b78a5"
 dependencies = [
  "chrono",
- "itertools",
+ "itertools 0.12.1",
  "once_cell",
  "regex",
 ]
@@ -984,7 +1005,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
 dependencies = [
  "heck",
- "itertools",
+ "itertools 0.12.1",
  "log",
  "multimap",
  "petgraph",
@@ -1005,7 +1026,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools",
+ "itertools 0.12.1",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -1283,18 +1304,17 @@ dependencies = [
  "http-body",
  "pin-project-lite",
  "prost",
- "prost-build",
  "prost-types",
- "protoc-bin-vendored",
  "redup-abstractions",
  "redup-config",
  "redup-primitives",
+ "redup-stubgen",
+ "redup-stubgen-runtime",
  "tokio",
  "tokio-stream",
  "tokio-util",
  "tonic",
  "tonic-prost",
- "tonic-prost-build",
  "tonic-reflection",
  "tonic-types",
  "tower",
@@ -1363,10 +1383,25 @@ dependencies = [
 [[package]]
 name = "redup-stubgen"
 version = "0.1.0"
+dependencies = [
+ "heck",
+ "pbjson-build",
+ "prost",
+ "prost-build",
+ "prost-types",
+ "protoc-bin-vendored",
+ "tempfile",
+ "tonic-prost-build",
+]
 
 [[package]]
 name = "redup-stubgen-runtime"
 version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "redup-primitives",
+ "uuid",
+]
 
 [[package]]
 name = "regex"
@@ -1528,6 +1563,18 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys",
+]
+
+[[package]]
+name = "stubgen-example"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "redup-bootstrap-grpc",
+ "redup-stubgen",
+ "redup-stubgen-runtime",
+ "tonic",
+ "tonic-prost",
 ]
 
 [[package]]
@@ -1906,8 +1953,7 @@ dependencies = [
  "futures-util",
  "prometheus-parse",
  "prost",
- "prost-build",
- "protoc-bin-vendored",
+ "prost-types",
  "redup-abstractions",
  "redup-bootstrap",
  "redup-bootstrap-client",
@@ -1915,6 +1961,7 @@ dependencies = [
  "redup-config",
  "redup-config-derive",
  "redup-primitives",
+ "redup-stubgen",
  "serde_json",
  "tempfile",
  "tokio",
@@ -1922,7 +1969,7 @@ dependencies = [
  "tokio-util",
  "tonic",
  "tonic-prost",
- "tonic-prost-build",
+ "tonic-reflection",
 ]
 
 [[package]]

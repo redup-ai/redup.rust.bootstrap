@@ -7,7 +7,7 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/*", "examples/trial"]
+members = ["crates/*", "examples/stubgen", "examples/trial"]
 
 [workspace.package]
 version = "0.1.0"
@@ -27,6 +27,8 @@ redup-bootstrap-grpc = { path = "crates/redup-bootstrap-grpc", version = "0.1.0"
 redup-bootstrap-client = { path = "crates/redup-bootstrap-client", version = "0.1.0" }
 redup-config-derive = { path = "crates/redup-config-derive", version = "0.1.0" }
 redup-primitives = { path = "crates/redup-primitives", version = "0.1.0" }
+redup-stubgen = { path = "crates/redup-stubgen", version = "0.1.0" }
+redup-stubgen-runtime = { path = "crates/redup-stubgen-runtime", version = "0.1.0" }
 # Асинхронность платформы — Tokio: каналы состояния и токен отмены в контрактах, сигналы, время
 # и задачи — в ядре. Полную среду исполнения заводит служба.
 tokio = { version = "1.54", default-features = false, features = ["rt", "signal", "time", "sync", "net"] }
@@ -47,6 +49,12 @@ tonic-reflection = "0.14.9"
 # Сообщения protobuf и известные типы (`Timestamp`, `Duration`).
 prost = "0.14.6"
 prost-types = "0.14.6"
+# JSON-проекция сообщений protobuf: генератор и его исполнительная часть.
+pbjson = "0.9"
+pbjson-build = "0.9"
+pbjson-types = "0.9"
+# Имена Rust из имён proto по правилам protoc: генератор повторяет конвенции prost.
+heck = "0.5"
 # Потоки tokio: обёртки серверных и клиентских стримов.
 tokio-stream = { version = "0.1", features = ["sync"] }
 # Запросы и ответы HTTP в слое gRPC: заголовки и расширения.

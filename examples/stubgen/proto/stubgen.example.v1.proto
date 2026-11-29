@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package stubgen.example.v1;
+
+// Служба примера: одиночные вызовы, поток и все маркеры методов.
+service ExampleService {
+  // [mcp:fetch_record] Return the record by its identifier.
+  rpc Get(Record) returns (Record) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Stream the records one by one.
+  rpc Watch(Record) returns (stream Record);
+  // [anonymous] Call without a token.
+  rpc Ping(Record) returns (Record);
+  // [optional-auth] Call with or without a token.
+  rpc Probe(Record) returns (Record);
+  // [step-up] Require a fresh authentication.
+  rpc Delete(Record) returns (Record);
+}
+
+// [dense] Запись примера с идентификаторами и отпечатками.
+message Record {
+  // [guid] Record identifier.
+  string id = 1;
+  // [guid] Parent record identifiers.
+  repeated string parents = 2;
+  // [hash128] Content digest.
+  optional string digest = 3;
+  // [hash128] Raw content digest.
+  bytes raw_digest = 4;
+  // Record mode.
+  Mode mode = 5;
+}
+
+// [flag] Режимы записи.
+enum Mode {
+  // No mode.
+  MODE_NONE = 0;
+  // Read mode.
+  MODE_READ = 1;
+  // Write mode.
+  MODE_WRITE = 2;
+  // Both modes.
+  MODE_ALL = 3;
+  // Every bit.
+  MODE_EVERYTHING = -1;
+}

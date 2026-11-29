@@ -26,14 +26,15 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-util = { workspace = true }
 
 [build-dependencies]
-prost-build = { workspace = true }
-protoc-bin-vendored = { workspace = true }
-tonic-prost-build = { workspace = true }
+redup-stubgen = { workspace = true }
 
 [dev-dependencies]
 futures-util = "0.3"
 redup-bootstrap-client = { workspace = true }
 redup-bootstrap-grpc = { workspace = true }
+prost = { workspace = true }
+prost-types = { workspace = true }
+tonic-reflection = { workspace = true }
 # Разбор выгрузки `/metrics` и строк журнала в сценариях: независимые разборщики.
 prometheus-parse = { workspace = true }
 serde_json = { workspace = true }

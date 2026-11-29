@@ -133,10 +133,19 @@ impl Binder {
     {
         let name = S::NAME;
         let methods = S::METHODS;
+        let descriptors = S::DESCRIPTORS;
         let service = service.configure(&self.settings.compression);
         let mut inner = lock(&self.inner);
         if inner.services.contains_key(name) {
             return Err(BindError(name));
+        }
+        if !descriptors.is_empty()
+            && !inner
+                .descriptors
+                .iter()
+                .any(|known| known.as_slice() == descriptors)
+        {
+            inner.descriptors.push(descriptors.to_vec());
         }
         inner.routes.add_service(service);
         for method in methods {
@@ -167,11 +176,6 @@ impl Binder {
             },
         );
         Ok(())
-    }
-
-    /// Зарегистрировать набор дескрипторов службы — для отражения gRPC.
-    pub fn register_descriptors(&self, descriptors: &[u8]) {
-        lock(&self.inner).descriptors.push(descriptors.to_vec());
     }
 
     /// Сведения о привязанных службах.

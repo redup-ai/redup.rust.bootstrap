@@ -9,10 +9,12 @@
 ## Состояние
 
 Проект в разработке, опубликованных версий нет. Реализованы крейты `redup-primitives`, `redup-config`,
-`redup-config-derive`, `redup-abstractions`, `redup-bootstrap-grpc`, `redup-bootstrap-client` и
-`redup-bootstrap`. Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus, нагрузку,
-страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`. Транспорт даёт
-gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки и фабрику клиентов.
+`redup-config-derive`, `redup-abstractions`, `redup-stubgen`, `redup-stubgen-runtime`,
+`redup-bootstrap-grpc`, `redup-bootstrap-client` и `redup-bootstrap`. Ядро включает наблюдаемость:
+журнал в двух форматах, метрики Prometheus, нагрузку, страницы `/info` и `/config` и трассировку
+с экспортом OTLP за возможностью `otlp`. Транспорт даёт gRPC-сервер с инфраструктурными службами,
+отражением и контрактом ошибки и фабрику клиентов. Кодогенерация собирает контракт из proto:
+сообщения, клиенты и серверы, таблицу методов, дескрипторы, аксессоры маркеров и манифесты MCP.
 Остальные крейты наполняются по этапам, каждый этап заканчивается публикацией версии.
 
 ## Состав
@@ -41,6 +43,8 @@ gRPC-сервер с инфраструктурными службами, отр
 | [redup-primitives](crates/redup-primitives/README.md) | Адрес службы, размер, длительность, момент времени, отпечаток, запись для человека |
 | [redup-config](crates/redup-config/README.md) | Типизированная конфигурация: чтение, строгость, проверка, выгрузка с комментариями |
 | [redup-abstractions](crates/redup-abstractions/README.md) | Здоровье модуля, зависимость от соседа, зонд |
+| [redup-stubgen](crates/redup-stubgen/README.md) | Кодогенерация контрактов из proto: маркеры, манифесты, дескрипторы |
+| [redup-stubgen-runtime](crates/redup-stubgen-runtime/README.md) | Типы сгенерированного кода: идентификаторы, отпечатки, маски, манифесты |
 | [redup-bootstrap](crates/redup-bootstrap/README.md) | Инстанс службы: модули, жизненный цикл, пробы |
 
 Документация написана на русском языке, сообщения журнала и ошибок — на английском.

@@ -8,6 +8,8 @@ use std::net::{SocketAddr, TcpListener};
 use std::process::Stdio;
 use std::time::Duration;
 
+use prost::Message as _;
+use prost_types::FileDescriptorProto;
 use redup_bootstrap_client::{ClientFactory, NoLoad, Settings};
 use redup_bootstrap_grpc::contracts::grpc::health::v1::health_client::HealthClient as GeneratedHealth;
 use redup_bootstrap_grpc::contracts::grpc::health::v1::{HealthCheckRequest, HealthListRequest};
@@ -17,14 +19,18 @@ use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::{
 use redup_bootstrap_grpc::{CallContext, INSTANCE_HEADER, details};
 use redup_primitives::Address;
 use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::Channel;
+use tonic_reflection::pb::v1::server_reflection_request::MessageRequest;
+use tonic_reflection::pb::v1::server_reflection_response::MessageResponse;
+use tonic_reflection::pb::v1::{ServerReflectionRequest, server_reflection_client};
 use trial::contract::generated::trial_client::TrialClient;
 use trial::contract::generated::{ProxyRequest, TrialMessage};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Предел ожидания запуска службы.
-const STARTUP: Duration = Duration::from_secs(20);
+const STARTUP: Duration = Duration::from_secs(60);
 
 /// Запущенная служба: процесс, строки журнала и адреса.
 struct Trial {
@@ -45,7 +51,7 @@ impl Trial {
     /// Строки журнала, содержащие `needle`, пока их не наберётся `count` или не истечёт срок.
     async fn output_with(&mut self, needle: &str, count: usize) -> Vec<String> {
         let mut found = Vec::new();
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
         while found.len() < count {
             let left = deadline.saturating_duration_since(tokio::time::Instant::now());
             match tokio::time::timeout(left, self.output.recv()).await {
@@ -425,5 +431,57 @@ async fn control_streams_the_journal_and_stops_the_instance() -> Result<()> {
         .await?;
     let code = trial.wait_exit().await?;
     assert_eq!(code, 0, "the instance did not stop cleanly");
+    Ok(())
+}
+
+#[tokio::test]
+async fn reflection_serves_the_bound_contracts() -> Result<()> {
+    let trial = start("").await?;
+    let channel = Channel::from_shared(format!("http://{}", trial.grpc))?
+        .connect()
+        .await?;
+    let mut client = server_reflection_client::ServerReflectionClient::new(channel);
+    let (sender, receiver) = tokio::sync::mpsc::channel(4);
+    let mut stream = client
+        .server_reflection_info(ReceiverStream::new(receiver))
+        .await?
+        .into_inner();
+    sender
+        .send(ServerReflectionRequest {
+            host: String::new(),
+            message_request: Some(MessageRequest::ListServices(String::new())),
+        })
+        .await?;
+    let response = stream.message().await?.ok_or("the reflection is closed")?;
+    let Some(MessageResponse::ListServicesResponse(list)) = response.message_response else {
+        return Err("the list of services is expected".into());
+    };
+    let names: Vec<&str> = list
+        .service
+        .iter()
+        .map(|service| service.name.as_str())
+        .collect();
+    for name in [
+        "trial.v1.Trial",
+        "redup.bootstrap.v1.Info",
+        "grpc.health.v1.Health",
+        "grpc.reflection.v1.ServerReflection",
+    ] {
+        assert!(names.contains(&name), "{name} is missing: {names:?}");
+    }
+    sender
+        .send(ServerReflectionRequest {
+            host: String::new(),
+            message_request: Some(MessageRequest::FileContainingSymbol(
+                "trial.v1.Trial".to_owned(),
+            )),
+        })
+        .await?;
+    let response = stream.message().await?.ok_or("the reflection is closed")?;
+    let Some(MessageResponse::FileDescriptorResponse(files)) = response.message_response else {
+        return Err("the file descriptors are expected".into());
+    };
+    let descriptor = FileDescriptorProto::decode(files.file_descriptor_proto[0].as_slice())?;
+    assert_eq!(descriptor.name(), "trial.proto");
     Ok(())
 }

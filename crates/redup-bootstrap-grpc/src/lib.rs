@@ -14,8 +14,6 @@ mod error;
 mod method;
 pub mod services;
 
-include!(concat!(env!("OUT_DIR"), "/services.rs"));
-
 pub use binder::{BindError, Binder, LimitReached, MethodInfo, ServerSettings, ServiceInfo};
 pub use call_context::{
     CHAIN_LEVEL_HEADER, CORRELATION_HEADER, CallContext, INSTANCE_HEADER, TIMEOUT_HEADER,
@@ -58,11 +56,6 @@ impl Grpc {
         S::Future: Send + 'static,
     {
         self.binder.bind_for(self.module, service)
-    }
-
-    /// Зарегистрировать набор дескрипторов службы — для отражения gRPC.
-    pub fn register_descriptors(&self, descriptors: &[u8]) {
-        self.binder.register_descriptors(descriptors);
     }
 
     /// Общая привязка инстанса.

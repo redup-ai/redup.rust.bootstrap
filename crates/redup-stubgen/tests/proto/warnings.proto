@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package stubgen.warnings.v1;
+
+// A service with warnings.
+service WarnService {
+  // [mcp] The tool description comes from this comment.
+  rpc Tool(Item) returns (Item);
+  // [mcp:no_comment]
+  rpc Silent(Item) returns (Item);
+}
+
+// A message with a camelCase field.
+message Item {
+  // A field in camelCase.
+  string camelCase = 1;
+}

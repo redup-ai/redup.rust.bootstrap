@@ -59,6 +59,12 @@ pub trait GrpcService: tonic::server::NamedService + Clone + Send + Sync + 'stat
     /// Методы службы в порядке объявления в контракте.
     const METHODS: &'static [Method];
 
+    /// Набор дескрипторов контрактов службы — для отражения gRPC.
+    ///
+    /// Пусто — служба не публикует свои proto-файлы. Набор регистрируется при привязке;
+    /// одинаковые наборы разных служб одного пакета учитываются один раз.
+    const DESCRIPTORS: &'static [u8] = &[];
+
     /// Применить настройки сжатия к серверу службы.
     fn configure(self, compression: &crate::CompressionSettings) -> Self;
 }
