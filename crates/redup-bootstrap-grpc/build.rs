@@ -26,13 +26,17 @@ fn main() {
         proto.join("redup/bootstrap/v1/metrics.proto"),
         proto.join("grpc/health/v1/health.proto"),
     ];
+    let protoc = protoc_bin_vendored::protoc_bin_path().expect("the vendored protoc");
+    let include = protoc_bin_vendored::include_path().expect("the protoc includes");
+    let mut config = prost_build::Config::new();
+    config.protoc_executable(protoc);
     tonic_prost_build::configure()
         .build_client(true)
         .build_server(true)
         // Методы без реализации отвечают UNIMPLEMENTED, а не требуют заглушки от автора.
         .generate_default_stubs(true)
         .file_descriptor_set_path(&descriptor)
-        .compile_protos(&files, std::slice::from_ref(&proto))
+        .compile_with_config(config, &files, &[proto.clone(), include])
         .expect("the contracts are generated");
     let set = read_descriptor(&descriptor);
     write_services(&out.join("services.rs"), &set);
