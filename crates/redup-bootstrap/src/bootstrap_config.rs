@@ -4,10 +4,13 @@ use redup_config::Config;
 
 use crate::control_config::ControlConfig;
 use crate::rest_config::RestConfig;
+use crate::telemetry::{LogsConfig, MetricsConfig, TracingConfig};
 use crate::watchers_config::WatchersConfig;
 
 /// Конфигурация платформы: секция `bootstrap` общего файла или файл `Configs/Bootstrap.yaml`.
-#[derive(Debug, Clone, PartialEq, Eq, Config)]
+///
+/// Секции `logs`, `metrics` и `tracing` описаны в модуле телеметрии.
+#[derive(Debug, Clone, Config)]
 pub struct BootstrapConfig {
     /// Наблюдение за зависимостями.
     watchers: WatchersConfig,
@@ -15,6 +18,12 @@ pub struct BootstrapConfig {
     control: ControlConfig,
     /// REST-слушатель инфраструктурных путей. Нет секции — слушатель выключен.
     rest: Option<RestConfig>,
+    /// Журнал службы.
+    logs: LogsConfig,
+    /// Метрики службы.
+    metrics: MetricsConfig,
+    /// Трассировка: экспорт отрезков в коллектор.
+    tracing: TracingConfig,
 }
 
 impl Default for BootstrapConfig {
@@ -23,6 +32,9 @@ impl Default for BootstrapConfig {
             watchers: WatchersConfig::default(),
             control: ControlConfig::default(),
             rest: Some(RestConfig::default()),
+            logs: LogsConfig::default(),
+            metrics: MetricsConfig::default(),
+            tracing: TracingConfig::default(),
         }
     }
 }
@@ -41,6 +53,21 @@ impl BootstrapConfig {
     /// REST-слушатель, если включён.
     pub fn rest(&self) -> Option<&RestConfig> {
         self.rest.as_ref()
+    }
+
+    /// Журнал службы.
+    pub fn logs(&self) -> LogsConfig {
+        self.logs
+    }
+
+    /// Метрики службы.
+    pub fn metrics(&self) -> &MetricsConfig {
+        &self.metrics
+    }
+
+    /// Трассировка.
+    pub fn tracing(&self) -> &TracingConfig {
+        &self.tracing
     }
 }
 

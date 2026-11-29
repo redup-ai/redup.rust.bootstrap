@@ -32,11 +32,22 @@ tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
 # Асинхронные точки контрактов вызываются через `dyn`: макрос упаковывает будущее значение.
 async-trait = "0.1"
 # HTTP-слушатель инфраструктурных путей (`/readyz`, `/livez`): общий роутер платформы.
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "matched-path", "tokio"] }
 # Журнал: события платформы; подписку и форматы настраивает ядро.
 tracing = "0.1"
-# Журнал эталонной службы: читаемый вывод в stderr с отбором по `RUST_LOG`.
-tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "std"] }
+# Журнал: реестр слоёв, на который ставится собственный слой платформы.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
+# Текст Prometheus для `/metrics`: реестр, принадлежащий инстансу, и кодирование текста.
+prometheus-client = "0.26"
+# Разбор текста Prometheus в тестах: независимая проверка выгрузки.
+prometheus-parse = "0.2"
+# Экспорт отрезков трассировки в коллектор по OTLP (возможность `otlp` крейта redup-bootstrap):
+# интерфейс трассировки, SDK с пакетной отправкой и экспортёр поверх gRPC открытым текстом.
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace"] }
+# Слой, передающий отрезки `tracing` в SDK трассировки.
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
 # Тесты инфраструктурных проб: роутер вызывается напрямую, без сокетов.
 http-body-util = "0.1"
 tower = { version = "0.5", default-features = false, features = ["util"] }
@@ -44,13 +55,16 @@ tower = { version = "0.5", default-features = false, features = ["util"] }
 proc-macro2 = "1.0"
 quote = "1.0"
 syn = "3.0"
+# Разбор JSON в тестах журнала: независимая проверка строки.
+serde_json = "1"
 # Флаговые значения конфигурации: redup-config связывает типы макроса `bitflags` с узлами.
 bitflags = "2"
 # Каталоги для сценарных тестов redup-config.
 tempfile = "3"
-# Дата и время: момент времени в redup-primitives, дата и время суток в redup-config.
+# Дата и время: момент времени в redup-primitives, дата и время суток в redup-config, метка времени
+# строки журнала — в redup-bootstrap.
 time = "0.3.55"
-# Идентификатор UUID как значение конфигурации.
+# Идентификатор UUID как значение конфигурации; идентификаторы инстанса, корреляции и трассировки.
 uuid = "1"
 # Разбор YAML для redup-config: события с номерами строк. Распознавание кодировок не нужно:
 # файлы читаются как UTF-8 ещё до разбора.

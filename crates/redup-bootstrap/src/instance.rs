@@ -3,24 +3,26 @@
 use std::future::Future;
 use std::net::SocketAddr;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use redup_abstractions::{Health, Phase};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::apoptosis::Apoptosis;
 use crate::bootstrap_config::BootstrapConfig;
-use crate::entry::Entry;
+use crate::builder::Assembled;
+use crate::dependency::Dependencies;
 use crate::error::Error;
 use crate::halt::{Halt, Stop};
-use crate::listener::{Listener, SnapshotSource};
+use crate::info_source::InfoSource;
+use crate::listener::{Listener, Routes};
 use crate::memory;
 use crate::panic_error::Panic;
 use crate::signals;
-use crate::snapshot::{ModuleSnapshot, Snapshot};
 use crate::stopper::Stopper;
+use crate::telemetry::Telemetry;
+use crate::telemetry::journal::{Logging, fatal};
 
 /// На столько вырастает цель занятия памяти, когда предел достигнут, а процесс ещё жив.
 const INFLATION_STEP: u64 = 256 * 1024 * 1024;
@@ -42,43 +44,18 @@ pub enum State {
     Failed,
 }
 
-/// Модуль, чьё состояние читает инстанс: имя и его здоровье, если модуль его завёл.
-type Observed = (&'static str, Option<Health>);
-
 /// Инстанс службы. Собирает модули, поднимает слушатели и владеет жизненным циклом.
 ///
 /// Порядок задан сборкой: модули запускаются в порядке объявления, останавливаются в обратном.
 /// Инстанс можно запустить один раз. Остановка доводится до конца при любой ошибке модуля.
 pub struct Instance {
-    entries: Vec<Entry>,
-    observed: Arc<[Observed]>,
+    info: Arc<InfoSource>,
+    dependencies: Vec<Dependencies>,
     config: BootstrapConfig,
+    telemetry: Arc<Telemetry>,
     token: CancellationToken,
     halt: Halt,
-    state: Arc<Mutex<State>>,
     listener: Option<Listener>,
-}
-
-fn module_phase(health: Option<&Health>) -> Phase {
-    health.map_or(Phase::Serving, |health| health.snapshot().phase())
-}
-
-fn snapshot_of(state: State, observed: &[Observed]) -> Snapshot {
-    let modules: Vec<ModuleSnapshot> = observed
-        .iter()
-        .map(|(name, health)| ModuleSnapshot::new(name, module_phase(health.as_ref())))
-        .collect();
-    let readiness = if state == State::Running {
-        Phase::worst(modules.iter().map(ModuleSnapshot::phase))
-    } else {
-        Phase::NotServing
-    };
-    let liveness = if modules.iter().any(|module| module.phase() == Phase::Failed) {
-        Phase::Failed
-    } else {
-        Phase::Serving
-    };
-    Snapshot::new(readiness, liveness, modules)
 }
 
 /// Выполняет точку модуля в отдельной задаче: паника в одной точке не сорвёт остановку остальных.
@@ -94,45 +71,45 @@ where
     }
 }
 
-fn lock<T>(state: &Mutex<T>) -> T
-where
-    T: Copy,
-{
-    *state
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 impl Instance {
-    pub(crate) fn new(
-        entries: Vec<Entry>,
-        config: BootstrapConfig,
-        token: CancellationToken,
-        halt: Halt,
-    ) -> Self {
-        let observed: Vec<Observed> = entries
-            .iter()
-            .map(|entry| (entry.name, entry.health.clone()))
-            .collect();
-        Self {
+    pub(crate) fn new(assembled: Assembled) -> Self {
+        let Assembled {
             entries,
-            observed: observed.into(),
+            dependencies,
+            configs,
+            telemetry,
             config,
+            service,
             token,
             halt,
-            state: Arc::new(Mutex::new(State::Built)),
+        } = assembled;
+        let handles = dependencies.iter().map(Dependencies::handles).collect();
+        let info = Arc::new(InfoSource::new(
+            service,
+            entries,
+            handles,
+            configs,
+            telemetry.load(),
+        ));
+        Self {
+            info,
+            dependencies,
+            config,
+            telemetry: Arc::new(telemetry),
+            token,
+            halt,
             listener: None,
         }
     }
 
     /// Состояние в жизненном цикле.
     pub fn state(&self) -> State {
-        lock(&self.state)
+        self.info.state()
     }
 
     /// Состояние на момент чтения: readiness, liveness и фазы модулей.
-    pub fn snapshot(&self) -> Snapshot {
-        snapshot_of(self.state(), &self.observed)
+    pub fn snapshot(&self) -> crate::snapshot::Snapshot {
+        self.info.snapshot()
     }
 
     /// Адрес REST-слушателя, если он запущен.
@@ -150,6 +127,11 @@ impl Instance {
         Apoptosis::new(self.config.control().oom().is_some(), self.halt.clone())
     }
 
+    /// Ручка управления журналом: уровень, формат и захват сообщений.
+    pub fn logging(&self) -> Logging {
+        self.telemetry.logging()
+    }
+
     /// Запустить: поднять слушатели, затем запустить модули в порядке сборки. Ошибка запуска
     /// останавливает уже созданное в обратном порядке. Повторный запуск — ошибка.
     pub async fn start(&mut self) -> Result<(), Error> {
@@ -158,52 +140,74 @@ impl Instance {
                 action: "be started",
             });
         }
-        self.set_state(State::Starting);
+        self.info.set_state(State::Starting);
+        self.info.mark_started();
+        self.start_load_average();
         if let Some(rest) = self.config.rest() {
-            let listener =
-                Listener::bind(rest, self.source())
-                    .await
-                    .map_err(|source| Error::Bind {
-                        address: format!("{}:{}", rest.host(), rest.port()),
-                        source,
-                    });
+            let routes = Routes {
+                snapshot: self.snapshot_source(),
+                telemetry: Arc::clone(&self.telemetry),
+                info: Arc::clone(&self.info),
+            };
+            let listener = Listener::bind(rest, routes)
+                .await
+                .map_err(|source| Error::Bind {
+                    address: format!("{}:{}", rest.host(), rest.port()),
+                    source,
+                });
             match listener {
                 Ok(listener) => self.listener = Some(listener),
                 Err(error) => {
                     tracing::error!(error = %error, "the instance failed to start");
                     self.release().await;
-                    self.set_state(State::Failed);
+                    self.info.set_state(State::Failed);
                     return Err(error);
                 }
             }
         }
-        for index in 0..self.entries.len() {
-            let name = self.entries[index].name;
-            let module = Arc::clone(&self.entries[index].module);
-            let outcome = isolated(module.start()).await;
-            let failure = match outcome {
+        let entries: Vec<(std::sync::Arc<dyn crate::runtime::Runtime>, &'static str)> = self
+            .info
+            .modules()
+            .iter()
+            .map(|entry| (Arc::clone(&entry.module), entry.name))
+            .collect();
+        for (module, name) in entries {
+            match isolated(module.start()).await {
                 Ok(Ok(())) => {
                     tracing::info!(module = name, "module started");
-                    continue;
                 }
                 Ok(Err(source)) => {
                     tracing::error!(module = name, error = %source, "module failed to start");
-                    source
+                    self.release().await;
+                    self.info.set_state(State::Failed);
+                    return Err(Error::Start {
+                        module: name,
+                        source,
+                    });
                 }
                 Err(panic) => {
-                    tracing::error!(module = name, error = %panic, "module failed to start");
-                    Box::new(panic) as crate::ModuleError
+                    // Сама паника уже записана перехватчиком с местом и стеком.
+                    tracing::warn!(
+                        module = name,
+                        error = %panic,
+                        "module failed to start after a panic recorded above"
+                    );
+                    self.release().await;
+                    self.info.set_state(State::Failed);
+                    return Err(Error::Start {
+                        module: name,
+                        source: Box::new(panic),
+                    });
                 }
-            };
-            self.release().await;
-            self.set_state(State::Failed);
-            return Err(Error::Start {
-                module: name,
-                source: failure,
-            });
+            }
         }
-        self.set_state(State::Running);
-        tracing::info!(modules = self.entries.len(), "the instance is running");
+        self.info.set_state(State::Running);
+        tracing::info!(
+            service = self.info.service().name(),
+            version = self.info.service().version(),
+            modules = self.info.modules().len(),
+            "the instance is running"
+        );
         Ok(())
     }
 
@@ -215,17 +219,35 @@ impl Instance {
             return;
         }
         let running = self.state() == State::Running;
-        self.set_state(State::Stopping);
+        self.info.set_state(State::Stopping);
         if running {
             self.drain().await;
         }
-        self.release().await;
-        self.set_state(State::Stopped);
-        tracing::info!("the instance is stopped");
+        self.finish().await;
     }
 
-    /// Работать до сигнала завершения или требования остановки. Код выхода: 0 — остановка,
-    /// 1 — ошибка запуска, 130 — повторный сигнал, 137 — апоптоз без предела памяти контейнера.
+    /// Фатальная остановка: дренаж не выполняется, чтобы не продолжать работу, которая может
+    /// повредить данные. Токены отменяются, модули останавливаются в обратном порядке.
+    async fn stop_fatal(&mut self) {
+        if matches!(self.state(), State::Stopping | State::Stopped) {
+            return;
+        }
+        self.info.set_state(State::Stopping);
+        self.finish().await;
+    }
+
+    /// Общая часть остановки: отмена токенов, остановка модулей, слушателя и запись об остановке.
+    async fn finish(&mut self) {
+        self.release().await;
+        self.info.set_state(State::Stopped);
+        tracing::info!("the instance is stopped");
+        #[cfg(feature = "otlp")]
+        self.telemetry.finish();
+    }
+
+    /// Работать до сигнала завершения или требования остановки. Код выхода: 0 — штатная
+    /// остановка, 1 — ошибка запуска или фатальный отчёт, 130 — повторный сигнал, 137 — апоптоз
+    /// без предела памяти контейнера.
     pub async fn run(mut self) -> ExitCode {
         if let Err(error) = self.start().await {
             tracing::error!(error = %error, "the instance failed to start");
@@ -233,25 +255,20 @@ impl Instance {
         }
         self.listen_to_signals();
         match self.halt.wait().await {
+            Stop::Fatal(reason) => {
+                fatal!(
+                    reason = reason.as_str(),
+                    "the service stops on a fatal report: continuing may corrupt data"
+                );
+                self.stop_fatal().await;
+                ExitCode::from(1)
+            }
             Stop::Apoptosis(reason) => self.apoptose(reason).await,
             Stop::Signal | Stop::Request(_) => {
                 self.stop().await;
                 ExitCode::SUCCESS
             }
         }
-    }
-
-    fn set_state(&self, state: State) {
-        *self
-            .state
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = state;
-    }
-
-    fn source(&self) -> SnapshotSource {
-        let state = Arc::clone(&self.state);
-        let observed = Arc::clone(&self.observed);
-        Arc::new(move || snapshot_of(lock(&state), &observed))
     }
 
     fn listen_to_signals(&self) {
@@ -276,12 +293,27 @@ impl Instance {
         });
     }
 
+    /// Пересчёт скользящих средних нагрузки — до остановки инстанса.
+    fn start_load_average(&self) {
+        let token = self.token.child_token();
+        let averages = self.telemetry.clone();
+        tokio::spawn(async move {
+            averages.run(token).await;
+        });
+    }
+
+    /// Источник снимка состояния для проб.
+    fn snapshot_source(&self) -> crate::listener::SnapshotSource {
+        let info = Arc::clone(&self.info);
+        Arc::new(move || info.snapshot())
+    }
+
     /// Дренаж всех модулей параллельно под общим таймаутом. Ошибка, паника и истечение таймаута
     /// попадают в журнал и остановку не прерывают.
     async fn drain(&self) {
         let timeout = self.config.control().drain_timeout();
         let mut tasks: Vec<(&'static str, JoinHandle<()>)> = Vec::new();
-        for entry in &self.entries {
+        for entry in self.info.modules() {
             let module = Arc::clone(&entry.module);
             let name = entry.name;
             tasks.push((
@@ -303,7 +335,7 @@ impl Instance {
         }
         for (name, task) in tasks {
             if task.await.is_err() {
-                tracing::error!(module = name, "module panicked while draining");
+                tracing::warn!(module = name, "module panicked while draining");
             }
         }
     }
@@ -312,7 +344,7 @@ impl Instance {
     /// остаются как есть — об этом пишется в журнал.
     async fn stop_modules(&self, timeout: Option<Duration>) {
         let stopping = async {
-            for entry in self.entries.iter().rev() {
+            for entry in self.info.modules().iter().rev() {
                 let module = Arc::clone(&entry.module);
                 let name = entry.name;
                 match isolated(module.stop()).await {
@@ -321,7 +353,11 @@ impl Instance {
                         tracing::error!(module = name, error = %source, "module failed to stop")
                     }
                     Err(panic) => {
-                        tracing::error!(module = name, error = %panic, "module failed to stop")
+                        tracing::warn!(
+                            module = name,
+                            error = %panic,
+                            "module failed to stop after a panic recorded above"
+                        );
                     }
                 }
             }
@@ -344,8 +380,8 @@ impl Instance {
     async fn release(&mut self) {
         self.token.cancel();
         self.stop_modules(None).await;
-        for entry in &mut self.entries {
-            entry.dependencies.shutdown().await;
+        for dependencies in &mut self.dependencies {
+            dependencies.shutdown().await;
         }
         if let Some(listener) = self.listener.take() {
             listener.shutdown().await;
@@ -355,12 +391,13 @@ impl Instance {
     /// Апоптоз: readiness уходит вниз, liveness не меняется — перезапуск должна вызвать не проба,
     /// а ядро. Модули останавливаются, затем процесс занимает память до предела контейнера.
     async fn apoptose(&mut self, reason: String) -> ExitCode {
-        tracing::error!(
+        fatal!(
             reason,
             memory = memory::resident_bytes(),
+            limit = memory::container_limit(),
             "apoptosis: the service cannot recover from the memory shortage and will be unloaded"
         );
-        self.set_state(State::Stopping);
+        self.info.set_state(State::Stopping);
         let timeout = self
             .config
             .control()
@@ -368,8 +405,8 @@ impl Instance {
             .map(|oom| oom.modules_shutdown_timeout());
         self.token.cancel();
         self.stop_modules(timeout).await;
-        for entry in &mut self.entries {
-            entry.dependencies.shutdown().await;
+        for dependencies in &mut self.dependencies {
+            dependencies.shutdown().await;
         }
         let Some(limit) = memory::container_limit() else {
             tracing::error!("the container has no memory limit; the process exits with code 137");

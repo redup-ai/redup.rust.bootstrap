@@ -1,12 +1,11 @@
 //! Сборка инстанса.
 
-use std::sync::Arc;
-
-use redup_config::{Config, Source, load};
+use redup_config::{Config, Problem, Source, load, status};
 use tokio_util::sync::CancellationToken;
 
 use crate::apoptosis::Apoptosis;
 use crate::bootstrap_config::BootstrapConfig;
+use crate::config_record::ConfigRecord;
 use crate::context::Context;
 use crate::dependency::{Dependencies, WatchSettings};
 use crate::entry::Entry;
@@ -16,31 +15,61 @@ use crate::instance::Instance;
 use crate::link::Link;
 use crate::module::Module;
 use crate::no_settings::NoSettings;
+use crate::stopper::Stopper;
+use crate::telemetry::Telemetry;
+use crate::telemetry::service::Service;
 
-/// Сборка инстанса: читает конфигурацию, создаёт модули в порядке объявления и связывает их.
+/// Результат сборки: всё, из чего инстанс создаёт себя и своих читателей сведений.
+pub(crate) struct Assembled {
+    pub(crate) entries: Vec<Entry>,
+    pub(crate) dependencies: Vec<Dependencies>,
+    pub(crate) configs: Vec<ConfigRecord>,
+    pub(crate) telemetry: Telemetry,
+    pub(crate) config: BootstrapConfig,
+    pub(crate) service: Service,
+    pub(crate) token: CancellationToken,
+    pub(crate) halt: Halt,
+}
+
+/// Сборка инстанса: читает конфигурацию, ставит журнал, создаёт модули в порядке объявления и
+/// связывает их.
 ///
 /// Связи передаются значениями: модуль объявляет их типом [`Module::Args`], а сборка передаёт их
 /// аргументом. Модуль нельзя добавить раньше его поставщика — порядок запуска задан сборкой,
 /// остановка идёт в обратном порядке.
 pub struct Builder {
     source: Source,
-    config: BootstrapConfig,
+    service: Service,
+    telemetry: Telemetry,
     entries: Vec<Entry>,
+    dependencies: Vec<Dependencies>,
+    configs: Vec<ConfigRecord>,
+    config: BootstrapConfig,
     token: CancellationToken,
     halt: Halt,
 }
 
 impl Builder {
-    /// Сборка с конфигурацией платформы из источника.
-    pub fn new(source: &Source) -> Result<Self, Error> {
+    /// Сборка службы `service` с конфигурацией платформы из источника `source`.
+    ///
+    /// Журнал ставится здесь же, чтобы сообщения сборки не терялись.
+    pub fn new(source: &Source, service: Service) -> Result<Self, Error> {
         let loaded = load::<BootstrapConfig>(source).map_err(|problems| Error::Config {
             owner: "the platform".to_owned(),
             problems,
         })?;
+        let config = loaded.value;
+        let telemetry = Telemetry::install(&service, &config)?;
+        let warnings = Self::warned("Bootstrap", &loaded.warnings);
+        let configs = vec![ConfigRecord::new("Bootstrap", status(&config), warnings)];
         Ok(Self {
             source: source.clone(),
-            config: loaded.value,
+            service,
+            telemetry,
             entries: Vec::new(),
+            dependencies: Vec::new(),
+            configs,
+            config,
             token: CancellationToken::new(),
             halt: Halt::new(),
         })
@@ -61,7 +90,16 @@ impl Builder {
 
     /// Завершить сборку.
     pub fn build(self) -> Instance {
-        Instance::new(self.entries, self.config, self.token, self.halt)
+        Instance::new(Assembled {
+            entries: self.entries,
+            dependencies: self.dependencies,
+            configs: self.configs,
+            telemetry: self.telemetry,
+            config: self.config,
+            service: self.service,
+            token: self.token,
+            halt: self.halt,
+        })
     }
 
     async fn register<M: Module>(
@@ -96,17 +134,26 @@ impl Builder {
             })?;
             (loaded.value, loaded.warnings)
         };
-        Self::warned(M::NAME, warnings);
+        let warnings = Self::warned(M::NAME, &warnings);
+        // Состояние конфигурации сохраняется для страницы сведений: секция с уже скрытыми секретами.
+        let config = (M::Config::NAME != NoSettings::NAME).then(|| {
+            self.configs
+                .push(ConfigRecord::new(M::Config::NAME, status(&value), warnings));
+            M::Config::NAME.to_owned()
+        });
         let watchers = self.config.watchers();
         let settings =
             WatchSettings::new(watchers.mode(), watchers.pull_delay(), watchers.time_out());
         let mut dependencies = Dependencies::new(M::NAME, settings);
         let apoptosis = Apoptosis::new(self.config.control().oom().is_some(), self.halt.clone());
+        let stopper = Stopper::new(self.halt.clone());
         let mut context = Context::new(
             M::NAME,
             &mut dependencies,
             self.token.child_token(),
             apoptosis,
+            stopper,
+            &self.telemetry,
         );
         let module = M::create(value, args, &mut context)
             .await
@@ -114,20 +161,26 @@ impl Builder {
                 module: M::NAME,
                 source,
             })?;
-        let module = Arc::new(module);
+        let module = std::sync::Arc::new(module);
         self.entries.push(Entry {
             name: M::NAME,
-            module: module.clone() as Arc<dyn crate::runtime::Runtime>,
+            module: module.clone(),
             health: context.into_health(),
-            dependencies,
+            config,
         });
+        self.dependencies.push(dependencies);
         Ok(Link::on(module))
     }
 
-    fn warned(module: &'static str, warnings: Vec<redup_config::Problem>) {
-        for warning in warnings {
-            tracing::warn!(module, warning = %warning, "configuration warning");
-        }
+    /// Записывает предупреждения конфигурации в журнал и возвращает их тексты.
+    fn warned(module: &str, warnings: &[Problem]) -> Vec<String> {
+        warnings
+            .iter()
+            .map(|warning| {
+                tracing::warn!(module, warning = %warning, "configuration warning");
+                warning.to_string()
+            })
+            .collect()
     }
 }
 

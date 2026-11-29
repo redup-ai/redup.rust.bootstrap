@@ -5,7 +5,9 @@
 //! сборка передаёт аргументом. Модуль нельзя добавить раньше его поставщика.
 //!
 //! ```
-//! use redup_bootstrap::{Builder, Context, Module, ModuleError, NoSettings, async_trait};
+//! use redup_bootstrap::{
+//!     Builder, Context, Module, ModuleError, NoSettings, Service, async_trait,
+//! };
 //!
 //! /// Хранилище.
 //! struct Storage;
@@ -56,7 +58,7 @@
 //! }
 //!
 //! # async fn demo(source: &redup_config::Source) -> Result<(), Box<dyn std::error::Error>> {
-//! let mut builder = Builder::new(source)?;
+//! let mut builder = Builder::new(source, Service::new("trial", "1.0.0"))?;
 //! let storage = builder.add::<Storage>(()).await?;
 //! builder.add::<Delivery>(storage).await?;
 //!
@@ -80,6 +82,7 @@
 mod apoptosis;
 mod bootstrap_config;
 mod builder;
+mod config_record;
 mod context;
 mod control_config;
 mod dependency;
@@ -87,6 +90,7 @@ mod detection;
 mod entry;
 mod error;
 mod halt;
+mod info_source;
 mod init_policy;
 mod instance;
 mod link;
@@ -98,10 +102,12 @@ mod oom_config;
 mod panic_error;
 mod probes;
 mod rest_config;
+mod routes;
 mod runtime;
 mod signals;
 mod snapshot;
 mod stopper;
+mod telemetry;
 mod watch_mode;
 mod watchers_config;
 
@@ -120,6 +126,11 @@ pub use crate::oom_config::OomConfig;
 pub use crate::rest_config::RestConfig;
 pub use crate::snapshot::{ModuleSnapshot, Snapshot};
 pub use crate::stopper::Stopper;
+pub use crate::telemetry::{
+    Average, BucketsByUnit, Capture, Counter, Gauge, Histogram, HistogramConfig, Labels, Level,
+    Load, LoadKind, LoadWeights, LogMessage, Logging, LogsConfig, Meter, MetricError,
+    MetricsConfig, Read, Service, Template, TracingConfig, Unit, Work,
+};
 pub use crate::watch_mode::WatchMode;
 pub use crate::watchers_config::WatchersConfig;
 pub use async_trait::async_trait;

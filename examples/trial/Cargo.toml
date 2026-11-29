@@ -15,10 +15,12 @@ redup-bootstrap = { workspace = true }
 redup-config = { workspace = true }
 redup-config-derive = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true }
+tokio-util = { workspace = true }
 
 [dev-dependencies]
+# Разбор выгрузки `/metrics` и строк журнала в сценариях: независимые разборщики.
+prometheus-parse = { workspace = true }
+serde_json = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "process"] }
 

@@ -7,8 +7,10 @@ use std::sync::Arc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use crate::info_source::InfoSource;
 use crate::rest_config::RestConfig;
 use crate::snapshot::Snapshot;
+use crate::telemetry::Telemetry;
 
 /// Слушатель инфраструктурных путей на одном порту. Отвечает, пока не остановлен.
 pub(crate) struct Listener {
@@ -20,19 +22,30 @@ pub(crate) struct Listener {
 /// Источник снимка состояния: читает его на каждый запрос.
 pub(crate) type SnapshotSource = Arc<dyn Fn() -> Snapshot + Send + Sync>;
 
+/// Состояние роутера слушателя: откуда обработчики берут ответы.
+#[derive(Clone)]
+pub(crate) struct Routes {
+    pub(crate) snapshot: SnapshotSource,
+    pub(crate) telemetry: Arc<Telemetry>,
+    pub(crate) info: Arc<InfoSource>,
+}
+
+impl axum::extract::FromRef<Routes> for SnapshotSource {
+    fn from_ref(routes: &Routes) -> Self {
+        routes.snapshot.clone()
+    }
+}
+
 impl Listener {
     /// Открывает порт и начинает отвечать на запросы. Порт 0 выбирает свободный порт — адрес
     /// сообщает [`Listener::address`].
-    pub(crate) async fn bind(
-        config: &RestConfig,
-        snapshot: SnapshotSource,
-    ) -> Result<Self, io::Error> {
+    pub(crate) async fn bind(config: &RestConfig, routes: Routes) -> Result<Self, io::Error> {
         let address = resolve(config).await?;
         let listener = tokio::net::TcpListener::bind(address).await?;
         let address = listener.local_addr()?;
         let shutdown = CancellationToken::new();
         let stopped = shutdown.clone();
-        let router = crate::probes::router(snapshot);
+        let router = crate::routes::router(routes);
         let task = tokio::spawn(async move {
             let stopped = async move { stopped.cancelled_owned().await };
             let serving = axum::serve(listener, router).with_graceful_shutdown(stopped);

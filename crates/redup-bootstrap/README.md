@@ -1,8 +1,8 @@
 # redup-bootstrap
 
-Ядро платформы: инстанс службы, модули, жизненный цикл и здоровье. Инстанс собирает модули, поднимает
-слушатели и владеет жизненным циклом: запуск в порядке сборки, остановка по сигналу с дренажом под
-таймаутом, readiness и liveness на `/readyz` и `/livez`. Модуль сообщает состояние дескриптором здоровья.
+Ядро платформы: инстанс службы, модули, жизненный цикл, здоровье, журнал, метрики, нагрузка
+и страницы сведений. Инстанс собирает модули, поднимает слушатели и владеет жизненным циклом:
+запуск в порядке сборки, остановка по сигналу с дренажом, readiness и liveness на `/readyz` и `/livez`.
 
 ## Когда применять
 
@@ -12,7 +12,7 @@
 ## Пример
 
 ```rust
-use redup_bootstrap::{Builder, Context, Module, ModuleError, NoSettings, Phase, async_trait};
+use redup_bootstrap::{Builder, Context, Module, ModuleError, NoSettings, Phase, Service, async_trait};
 struct Worker;
 #[async_trait]
 impl Module for Worker {
@@ -24,13 +24,16 @@ impl Module for Worker {
         Ok(Self)
     }
 }
-let mut builder = Builder::new(&source)?; // source — redup_config::Source
+let service = Service::new(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+let mut builder = Builder::new(&source, service)?; // source — redup_config::Source
 builder.add::<Worker>(()).await?;
 builder.build().run().await; // работает до сигнала и останавливается сама
 ```
 
-Связи передаются значениями: модуль объявляет их типом `Args`, а сборка — аргументом. Правила описаны
-в документации API: `cargo doc --open -p redup-bootstrap`. Устройство платформы — в [репозитории](https://github.com/redup-ai/redup.rust.bootstrap).
+Связи передаются значениями: модуль объявляет их типом `Args`, а сборка — аргументом. Прикладные
+метрики модуль получает в контексте (`ctx.meter()`), учёт нагрузки — `ctx.load()`. Журнал в двух
+форматах, метрики на `/metrics`, страницы `/info` и `/config` работают из коробки; экспорт OTLP
+включается возможностью `otlp`. Правила — `cargo doc --open -p redup-bootstrap`.
 
 ## Лицензия
 

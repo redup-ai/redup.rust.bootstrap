@@ -5,14 +5,23 @@ use tokio_util::sync::CancellationToken;
 
 use crate::apoptosis::Apoptosis;
 use crate::dependency::{Dependencies, DependencyBuilder};
+use crate::stopper::Stopper;
+use crate::telemetry::Telemetry;
+use crate::telemetry::load::Load;
+use crate::telemetry::metrics::Meter;
 
 /// То, что модуль получает от инстанса при создании. Действует, пока выполняется точка создания.
+///
+/// Счётчик метрик действует только в точке создания: инструменты создаются в ней и остаются у
+/// модуля. Учёт нагрузки — дескриптор: его сохраняют на всё время жизни модуля.
 pub struct Context<'a> {
     module: &'static str,
     health: Option<Health>,
     dependencies: &'a mut Dependencies,
     token: CancellationToken,
     apoptosis: Apoptosis,
+    stopper: Stopper,
+    telemetry: &'a Telemetry,
 }
 
 impl<'a> Context<'a> {
@@ -21,6 +30,8 @@ impl<'a> Context<'a> {
         dependencies: &'a mut Dependencies,
         token: CancellationToken,
         apoptosis: Apoptosis,
+        stopper: Stopper,
+        telemetry: &'a Telemetry,
     ) -> Self {
         Self {
             module,
@@ -28,6 +39,8 @@ impl<'a> Context<'a> {
             dependencies,
             token,
             apoptosis,
+            stopper,
+            telemetry,
         }
     }
 
@@ -60,5 +73,21 @@ impl<'a> Context<'a> {
     /// Отчёт о нехватке памяти, которую не исправить.
     pub fn apoptosis(&self) -> Apoptosis {
         self.apoptosis.clone()
+    }
+
+    /// Остановщик инстанса: штатная остановка (`stop`) и фатальная (`fatal`), когда продолжать
+    /// работу опасно.
+    pub fn stopper(&self) -> Stopper {
+        self.stopper.clone()
+    }
+
+    /// Счётчик метрик: инструменты модуля создаются здесь, с префиксом службы.
+    pub fn meter(&self) -> &Meter {
+        self.telemetry.meter()
+    }
+
+    /// Учёт нагрузки: время фоновой работы модуля попадает в `worker_load`.
+    pub fn load(&self) -> Load {
+        self.telemetry.load()
     }
 }

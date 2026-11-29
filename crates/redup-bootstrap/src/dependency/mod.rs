@@ -18,6 +18,6 @@ mod watch_settings;
 
 pub use builder::DependencyBuilder;
 pub use custom_probe::CustomProbe;
-pub(crate) use dependencies::Dependencies;
+pub(crate) use dependencies::{Dependencies, DependencyHandle};
 pub use init::Init;
 pub(crate) use watch_settings::WatchSettings;

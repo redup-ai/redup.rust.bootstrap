@@ -44,7 +44,7 @@ impl Cell {
 
     /// Роутер проб поверх текущего состояния.
     fn router(&self) -> Router {
-        router(self.source())
+        router().with_state(self.source())
     }
 }
 

@@ -21,6 +21,9 @@ pub(crate) trait Runtime: Send + Sync {
 
     /// Точка остановки.
     fn stop(self: Arc<Self>) -> BoxFuture<'static, Result<(), ModuleError>>;
+
+    /// Справочные сведения модуля для страницы сведений.
+    fn details(self: Arc<Self>) -> Vec<(String, String)>;
 }
 
 impl<M: Module> Runtime for M {
@@ -34,5 +37,9 @@ impl<M: Module> Runtime for M {
 
     fn stop(self: Arc<Self>) -> BoxFuture<'static, Result<(), ModuleError>> {
         Box::pin(async move { Module::stop(&*self).await })
+    }
+
+    fn details(self: Arc<Self>) -> Vec<(String, String)> {
+        Module::details(&*self)
     }
 }

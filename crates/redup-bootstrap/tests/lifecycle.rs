@@ -3,12 +3,13 @@
 mod common;
 
 use std::error::Error;
+use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Behaviour, Events};
 use redup_abstractions::Phase;
-use redup_bootstrap::State;
+use redup_bootstrap::{Level, State};
 
 type TestResult<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -284,5 +285,38 @@ async fn readiness_falls_at_once_when_stopping_while_liveness_stays() -> TestRes
     assert_eq!((live.status, live.body.as_str()), (200, "Success"));
 
     stopping.await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn fatal_report_stops_the_instance_with_code_one() -> TestResult<()> {
+    let events = Events::default();
+    let behaviour = Behaviour::new(&events).fatal_on_start("the persistent state is inconsistent");
+    let instance = Events::assemble(&Events::none()?.1, &[(0, Arc::new(behaviour))]).await?;
+    let mut capture = instance.logging().capture(Level::Fatal);
+
+    let code = instance.run().await;
+
+    assert_eq!(code, ExitCode::from(1));
+    let message = tokio::time::timeout(Duration::from_secs(5), capture.next())
+        .await
+        .map_err(|_| "the fatal record is not written in time")?
+        .ok_or("no fatal record")?;
+    assert_eq!(message.level(), Level::Fatal);
+    assert!(
+        message.message().contains("fatal report"),
+        "{}",
+        message.message()
+    );
+    assert!(
+        !events.get().iter().any(|event| event.contains(": drain")),
+        "a fatal report must not drain: {:?}",
+        events.get()
+    );
+    assert!(
+        events.get().iter().any(|event| event.contains(": stop")),
+        "modules must be stopped: {:?}",
+        events.get()
+    );
     Ok(())
 }

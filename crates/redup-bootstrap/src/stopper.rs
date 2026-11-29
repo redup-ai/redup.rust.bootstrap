@@ -22,4 +22,19 @@ impl Stopper {
         }
         stopped
     }
+
+    /// Требует фатальной остановки: инстанс пишет `Fatal`, не выполняет дренаж, отменяет работу
+    /// модулей и завершается с кодом 1. Возвращает `false`, если инстанс уже останавливается по
+    /// другой причине.
+    pub fn fatal(&self, reason: impl Into<String>) -> bool {
+        let reason = reason.into();
+        let stopped = self.0.stop(Stop::Fatal(reason.clone()));
+        if !stopped {
+            tracing::warn!(
+                reason,
+                "the fatal report is ignored: the instance is already stopping"
+            );
+        }
+        stopped
+    }
 }

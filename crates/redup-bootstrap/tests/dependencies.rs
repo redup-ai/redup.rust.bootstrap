@@ -10,7 +10,7 @@ use std::time::Duration;
 use common::Events;
 use redup_abstractions::{DependencyRole, Phase};
 use redup_bootstrap::{
-    Builder, Context, CustomProbe, Init, Instance, Module, ModuleError, async_trait,
+    Builder, Context, CustomProbe, Init, Instance, Module, ModuleError, Service, async_trait,
 };
 use redup_config::Config;
 
@@ -107,7 +107,7 @@ async fn watching(mode: Option<&str>, neighbour: Arc<Neighbour>) -> TestResult<I
     let yaml =
         format!("bootstrap:\n  rest: ~\n  watchers:\n{mode}    pullDelay: 50ms\nwatcher: {{}}\n");
     let (_directory, source) = Events::source(&yaml)?;
-    let mut builder = Builder::new(&source)?;
+    let mut builder = Builder::new(&source, Service::new("trial", "0.0.0"))?;
     builder.add::<Watcher>(neighbour).await?;
     let mut instance = builder.build();
     instance.start().await?;

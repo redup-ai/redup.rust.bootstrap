@@ -8,10 +8,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use redup_abstractions::{Health, Phase};
-use redup_bootstrap::{Builder, Context, Module, ModuleError, NoSettings, async_trait};
+use redup_bootstrap::{
+    Builder, Context, Module, ModuleError, NoSettings, Service, Stopper, async_trait,
+};
 use redup_config::Source;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
+
+/// Платформа со слушателем на свободном порту локального хоста; секции платформы дописываются
+/// с отступом в два пробела.
+pub(crate) const LISTENER: &str = "bootstrap:\n  rest:\n    host: 127.0.0.1\n    port: 0\n";
 
 /// Имена записывающих модулей: `Recorder<0>` — `Alpha` и так далее.
 const NAMES: [&str; 5] = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"];
@@ -58,7 +64,7 @@ impl Events {
         source: &Source,
         modules: &[(usize, Arc<Behaviour>)],
     ) -> Result<redup_bootstrap::Instance, Box<dyn Error>> {
-        let mut builder = Builder::new(source)?;
+        let mut builder = Builder::new(source, Service::new("trial", "0.0.0"))?;
         for (id, behaviour) in modules {
             match id {
                 0 => {
@@ -91,8 +97,10 @@ pub(crate) struct Behaviour {
     fail_drain: AtomicBool,
     fail_stop: AtomicBool,
     panic_start: AtomicBool,
+    fatal: Mutex<Option<String>>,
     token: Mutex<Option<CancellationToken>>,
     health: Mutex<Option<Health>>,
+    stopper: Mutex<Option<Stopper>>,
 }
 
 impl Behaviour {
@@ -108,8 +116,10 @@ impl Behaviour {
             fail_drain: AtomicBool::new(false),
             fail_stop: AtomicBool::new(false),
             panic_start: AtomicBool::new(false),
+            fatal: Mutex::new(None),
             token: Mutex::new(None),
             health: Mutex::new(None),
+            stopper: Mutex::new(None),
         }
     }
 
@@ -135,6 +145,12 @@ impl Behaviour {
     /// Точка запуска паникует.
     pub(crate) fn panicking_start(self) -> Self {
         self.panic_start.store(true, Ordering::SeqCst);
+        self
+    }
+
+    /// Точка запуска требует фатальной остановки с причиной `reason`.
+    pub(crate) fn fatal_on_start(self, reason: &str) -> Self {
+        *locked(&self.fatal) = Some(reason.to_owned());
         self
     }
 
@@ -200,6 +216,7 @@ impl<const ID: usize> Module for Recorder<ID> {
         ctx: &mut Context<'_>,
     ) -> Result<Self, ModuleError> {
         *locked(&behaviour.token) = Some(ctx.token());
+        *locked(&behaviour.stopper) = Some(ctx.stopper());
         *locked(&behaviour.name) = Self::NAME;
         if behaviour.with_health {
             *locked(&behaviour.health) = Some(ctx.health());
@@ -215,6 +232,13 @@ impl<const ID: usize> Module for Recorder<ID> {
         }
         if self.0.fail_start.load(Ordering::SeqCst) {
             return Err("start failed".into());
+        }
+        let fatal = locked(&self.0.fatal).clone();
+        if let Some(reason) = fatal {
+            let stopper = locked(&self.0.stopper).clone();
+            if let Some(stopper) = stopper {
+                stopper.fatal(reason);
+            }
         }
         let health = locked(&self.0.health).clone();
         if let Some(health) = health {
@@ -263,8 +287,21 @@ pub(crate) struct Reply {
 
 /// GET по пути `path` на адресе `address` через обычный сокет.
 pub(crate) async fn get(address: SocketAddr, path: &str) -> Result<Reply, Box<dyn Error>> {
+    get_with(address, path, &[]).await
+}
+
+/// GET с заголовками запроса: `headers` — пары имени и значения.
+pub(crate) async fn get_with(
+    address: SocketAddr,
+    path: &str,
+    headers: &[(&str, &str)],
+) -> Result<Reply, Box<dyn Error>> {
     let mut stream = tokio::net::TcpStream::connect(address).await?;
-    let request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+    let mut request = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
     stream.write_all(request.as_bytes()).await?;
     let mut response = Vec::new();
     stream.read_to_end(&mut response).await?;

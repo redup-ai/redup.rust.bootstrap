@@ -1,99 +1,132 @@
+# HELP build_info Версии службы и платформы.
 # TYPE build_info gauge
-build_info{bootstrap_version="0.1.0",version="1.0.0"} 1
+build_info{bootstrap_version="0.1.0",version="1.0.0"} 1.0
 
+# HELP target_info Служба, от которой получены метрики.
+# TYPE target_info gauge
+target_info{bootstrap_version="0.1.0",service_name="example",service_version="1.0.0"} 1.0
+
+# HELP dependency_state Состояние зависимости: 0 — не проверялась, 1 — инициализация, 2 — доступна, 3 — недоступна.
 # TYPE dependency_state gauge
-# HELP dependency_state State of a dependency: 0=Pending, 1=Initializing, 2=Up, 3=Down
-dependency_state{dependency="storage@storage:4200",module="Trial"} 2
+dependency_state{dependency="storage",module="Example"} 2.0
+# HELP dependency_up Доступна ли зависимость: 1 — доступна, 0 — иначе.
 # TYPE dependency_up gauge
-# HELP dependency_up Whether a dependency is usable: 1=Up, 0=otherwise
-dependency_up{dependency="storage@storage:4200",module="Trial"} 1
+dependency_up{dependency="storage",module="Example"} 1.0
 
+# HELP incoming_load_total Суммарное время входящих вызовов, в миллисекундах.
 # TYPE incoming_load_total counter
-incoming_load_total 8054
+incoming_load_total 0
+# HELP outgoing_load_total Суммарное время исходящих вызовов, в миллисекундах.
 # TYPE outgoing_load_total counter
-outgoing_load_total 7122
+outgoing_load_total 0
+# HELP worker_load_total Суммарное время фоновой работы, в миллисекундах.
 # TYPE worker_load_total counter
 worker_load_total 0
+# HELP load_total Обобщённая нагрузка: взвешенная сумма времени трёх видов работы, в миллисекундах.
 # TYPE load_total counter
-load_total 8054
+load_total 0
+# HELP service_load_total Нагрузка службы — то же, что `load_total`; читает автоскейлинг.
 # TYPE service_load_total counter
-service_load_total 8054
+service_load_total 0
 
+# HELP load_average_optimal Целевая нагрузка автоскейлинга.
 # TYPE load_average_optimal gauge
-load_average_optimal 1
+load_average_optimal 1.0
 
+# HELP incoming_load_average_1 Средняя входящая нагрузка за 1 минуту.
 # TYPE incoming_load_average_1 gauge
-incoming_load_average_1 0.039944857358932495
+incoming_load_average_1 0.0
+# HELP incoming_load_average_5 Средняя входящая нагрузка за 5 минут.
 # TYPE incoming_load_average_5 gauge
-incoming_load_average_5 0.01926637999713421
+incoming_load_average_5 0.0
+# HELP incoming_load_average_15 Средняя входящая нагрузка за 15 минут.
 # TYPE incoming_load_average_15 gauge
-incoming_load_average_15 0.00795805174857378
+incoming_load_average_15 0.0
+# HELP outgoing_load_average_1 Средняя исходящая нагрузка за 1 минуту.
 # TYPE outgoing_load_average_1 gauge
-outgoing_load_average_1 0.03401176631450653
+outgoing_load_average_1 0.0
+# HELP outgoing_load_average_5 Средняя исходящая нагрузка за 5 минут.
 # TYPE outgoing_load_average_5 gauge
-outgoing_load_average_5 0.016928866505622864
+outgoing_load_average_5 0.0
+# HELP outgoing_load_average_15 Средняя исходящая нагрузка за 15 минут.
 # TYPE outgoing_load_average_15 gauge
-outgoing_load_average_15 0.007024915423244238
+outgoing_load_average_15 0.0
+# HELP worker_load_average_1 Средняя фоновая нагрузка за 1 минуту.
 # TYPE worker_load_average_1 gauge
-worker_load_average_1 0
+worker_load_average_1 0.0
+# HELP worker_load_average_5 Средняя фоновая нагрузка за 5 минут.
 # TYPE worker_load_average_5 gauge
-worker_load_average_5 0
+worker_load_average_5 0.0
+# HELP worker_load_average_15 Средняя фоновая нагрузка за 15 минут.
 # TYPE worker_load_average_15 gauge
-worker_load_average_15 0
+worker_load_average_15 0.0
 
+# HELP mem_working_set_bytes Резидентная память процесса, в байтах.
 # TYPE mem_working_set_bytes gauge
-mem_working_set_bytes 274563072
-# TYPE process_cpu_seconds_total counter
-process_cpu_seconds_total 132.42
+mem_working_set_bytes 274563072.0
+# HELP process_resident_memory_bytes Резидентная память процесса, в байтах.
 # TYPE process_resident_memory_bytes gauge
-process_resident_memory_bytes 274563072
+process_resident_memory_bytes 274563072.0
+# HELP process_cpu_seconds_total Время процессора с момента старта процесса, в секундах.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 0
+# HELP process_start_time_seconds Момент старта процесса, в секундах с начала эпохи.
 # TYPE process_start_time_seconds gauge
-process_start_time_seconds 1795815300
+process_start_time_seconds 1795815300.0
+# HELP process_threads Число потоков процесса.
+# TYPE process_threads gauge
+process_threads 12
+# HELP process_open_fds Число открытых файловых дескрипторов процесса.
+# TYPE process_open_fds gauge
+process_open_fds 34
+# HELP process_max_fds Мягкий предел открытых файловых дескрипторов процесса.
+# TYPE process_max_fds gauge
+process_max_fds 1048576
 
+# HELP http_server_request_duration_seconds Длительность HTTP-запросов, в секундах.
 # TYPE http_server_request_duration_seconds histogram
-# HELP http_server_request_duration_seconds Duration of HTTP server requests.
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.001"} 0
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.003"} 0
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.01"} 38
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.03"} 141
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.1"} 202
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="0.3"} 217
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="1"} 219
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="3"} 219
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="10"} 219
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="30"} 219
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="100"} 219
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="300"} 219
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="1000"} 219
-http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http",le="+Inf"} 219
-http_server_request_duration_seconds_sum{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http"} 16.5301
-http_server_request_duration_seconds_count{http_request_method="POST",http_response_status_code="200",http_route="/trial.v1.Trial/Call",network_protocol_version="2",url_scheme="http"} 219
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="0.001"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="0.003"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="0.01"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="0.03"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="0.1"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="0.3"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="1"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="3"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="10"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="30"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="100"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="300"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="1000"} 0
+http_server_request_duration_seconds_bucket{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http",le="+Inf"} 0
+http_server_request_duration_seconds_sum{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http"} 0.0
+http_server_request_duration_seconds_count{http_request_method="POST",http_response_status_code="200",http_route="/example.v1.Example/Call",network_protocol_version="2",url_scheme="http"} 0
 
+# HELP grpc_server_started_total Число начатых входящих gRPC-вызовов по видам.
 # TYPE grpc_server_started_total counter
-grpc_server_started_total{grpc_type="unary"} 507
-# TYPE grpc_server_handled_total counter
+grpc_server_started_total{grpc_type="unary"} 0
 # HELP grpc_server_handled_total Число завершённых входящих gRPC-вызовов по методам и кодам завершения.
-grpc_server_handled_total{grpc_code="OK",grpc_method="/grpc.health.v1.Health/Check"} 134
-grpc_server_handled_total{grpc_code="OK",grpc_method="/redup.bootstrap.v1.Metrics/GetMetrics"} 1
-grpc_server_handled_total{grpc_code="OK",grpc_method="/trial.v1.Trial/Call"} 219
-grpc_server_handled_total{grpc_code="Unavailable",grpc_method="/trial.v1.Trial/Fetch"} 3
+# TYPE grpc_server_handled_total counter
+grpc_server_handled_total{grpc_code="OK",grpc_method="/example.v1.Example/Call"} 0
+grpc_server_handled_total{grpc_code="Unavailable",grpc_method="/example.v1.Example/Fetch"} 0
 
+# HELP rest_call Длительность запросов к путям инфраструктуры, в миллисекундах.
 # TYPE rest_call histogram
-rest_call_bucket{le="0"} 7
-rest_call_bucket{le="5"} 8
-rest_call_bucket{le="10"} 8
-rest_call_bucket{le="25"} 9
-rest_call_bucket{le="50"} 9
-rest_call_bucket{le="75"} 9
-rest_call_bucket{le="100"} 9
-rest_call_bucket{le="250"} 9
-rest_call_bucket{le="500"} 9
-rest_call_bucket{le="750"} 9
-rest_call_bucket{le="1000"} 9
-rest_call_bucket{le="2500"} 9
-rest_call_bucket{le="5000"} 9
-rest_call_bucket{le="7500"} 9
-rest_call_bucket{le="10000"} 9
-rest_call_bucket{le="+Inf"} 9
-rest_call_sum 24
-rest_call_count 9
+rest_call_bucket{le="0"} 0
+rest_call_bucket{le="5"} 0
+rest_call_bucket{le="10"} 0
+rest_call_bucket{le="25"} 0
+rest_call_bucket{le="50"} 0
+rest_call_bucket{le="75"} 0
+rest_call_bucket{le="100"} 0
+rest_call_bucket{le="250"} 0
+rest_call_bucket{le="500"} 0
+rest_call_bucket{le="750"} 0
+rest_call_bucket{le="1000"} 0
+rest_call_bucket{le="2500"} 0
+rest_call_bucket{le="5000"} 0
+rest_call_bucket{le="7500"} 0
+rest_call_bucket{le="10000"} 0
+rest_call_bucket{le="+Inf"} 0
+rest_call_sum 0.0
+rest_call_count 0

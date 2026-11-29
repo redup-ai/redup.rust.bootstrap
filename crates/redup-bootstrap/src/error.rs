@@ -62,6 +62,13 @@ pub enum Error {
         /// Действие, которое невозможно: `be started`, `be stopped`.
         action: &'static str,
     },
+    /// Телеметрию не удалось завести.
+    Telemetry {
+        /// Что не удалось: `register the platform metrics`, `start the trace export`.
+        action: &'static str,
+        /// Причина.
+        source: ModuleError,
+    },
 }
 
 impl fmt::Display for Error {
@@ -97,6 +104,9 @@ impl fmt::Display for Error {
             Self::State { action } => {
                 write!(f, "the instance cannot {action} in its current state")
             }
+            Self::Telemetry { action, source } => {
+                write!(f, "telemetry failed to {action}: {source}")
+            }
         }
     }
 }
@@ -105,7 +115,9 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Config { problems, .. } => Some(problems),
-            Self::Create { source, .. } | Self::Start { source, .. } => Some(source.as_ref()),
+            Self::Create { source, .. }
+            | Self::Start { source, .. }
+            | Self::Telemetry { source, .. } => Some(source.as_ref()),
             Self::Bind { source, .. } => Some(source),
             _ => None,
         }

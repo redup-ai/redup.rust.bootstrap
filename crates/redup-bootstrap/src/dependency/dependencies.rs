@@ -26,6 +26,24 @@ struct DependencyTask {
     name: String,
     token: CancellationToken,
     supervisor: JoinHandle<()>,
+    state: watch::Receiver<DependencyInfo>,
+}
+
+/// Состояние зависимости для читателей сведений: имя и канал, по которому читается текущее
+/// состояние.
+#[derive(Debug, Clone)]
+pub(crate) struct DependencyHandle {
+    /// Имя зависимости.
+    pub(crate) name: String,
+    /// Текущее состояние.
+    pub(crate) state: watch::Receiver<DependencyInfo>,
+}
+
+impl DependencyHandle {
+    /// Состояние на момент чтения.
+    pub(crate) fn info(&self) -> DependencyInfo {
+        self.state.borrow().clone()
+    }
 }
 
 impl Dependencies {
@@ -95,13 +113,25 @@ impl Dependencies {
         let inner = tokio::spawn(runner.run());
         let supervisor = spawn_supervisor(inner, info, self.module, spec.name.clone());
         self.names.push(spec.name.clone());
-        let dependency = Dependency::new(self.module, spec.name.clone(), changes);
+        let dependency = Dependency::new(self.module, spec.name.clone(), changes.clone());
         self.tasks.push(DependencyTask {
             name: spec.name,
             token,
             supervisor,
+            state: changes,
         });
         Ok(dependency)
+    }
+
+    /// Дескрипторы всех зависимостей модуля в порядке регистрации — для страниц сведений и метрик.
+    pub(crate) fn handles(&self) -> Vec<DependencyHandle> {
+        self.tasks
+            .iter()
+            .map(|task| DependencyHandle {
+                name: task.name.clone(),
+                state: task.state.clone(),
+            })
+            .collect()
     }
 
     /// Остановить все фоновые задачи зависимостей и дождаться их не дольше предела длительности

@@ -13,7 +13,7 @@
 //! всегда `text/plain; charset=utf-8`; перевода строки в конце тела нет.
 
 use axum::Router;
-use axum::extract::{Path, State};
+use axum::extract::{FromRef, Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -30,11 +30,15 @@ mod tests;
 /// Тип содержимого всех ответов проб.
 const CONTENT_TYPE: &str = "text/plain; charset=utf-8";
 
-/// Роутер проб: пути и их синонимы.
+/// Роутер проб: пути и их синонимы. Состояние подставляет вызывающий.
 ///
-/// `source` читает текущий снимок состояния инстанса; чтение выполняется на
-/// каждый запрос, поэтому смена состояния сразу меняет ответы.
-pub(crate) fn router(source: SnapshotSource) -> Router {
+/// `SnapshotSource` читает текущий снимок состояния инстанса; чтение выполняется на каждый
+/// запрос, поэтому смена состояния сразу меняет ответы.
+pub(crate) fn router<S>() -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+    SnapshotSource: FromRef<S>,
+{
     Router::new()
         .route("/readyz", get(readiness))
         .route("/health", get(readiness))
@@ -42,7 +46,6 @@ pub(crate) fn router(source: SnapshotSource) -> Router {
         .route("/readyz/{name}", get(readiness_module))
         .route("/livez", get(liveness))
         .route("/livez/{name}", get(liveness_module))
-        .with_state(source)
 }
 
 /// Readiness инстанса: агрегированная готовность.
