@@ -1,0 +1,93 @@
+//! Конфигурация платформы.
+
+use redup_config::Config;
+
+use crate::control_config::ControlConfig;
+use crate::rest_config::RestConfig;
+use crate::watchers_config::WatchersConfig;
+
+/// Конфигурация платформы: секция `bootstrap` общего файла или файл `Configs/Bootstrap.yaml`.
+#[derive(Debug, Clone, PartialEq, Eq, Config)]
+pub struct BootstrapConfig {
+    /// Наблюдение за зависимостями.
+    watchers: WatchersConfig,
+    /// Управление инстансом: остановка и защита от нехватки памяти.
+    control: ControlConfig,
+    /// REST-слушатель инфраструктурных путей. Нет секции — слушатель выключен.
+    rest: Option<RestConfig>,
+}
+
+impl Default for BootstrapConfig {
+    fn default() -> Self {
+        Self {
+            watchers: WatchersConfig::default(),
+            control: ControlConfig::default(),
+            rest: Some(RestConfig::default()),
+        }
+    }
+}
+
+impl BootstrapConfig {
+    /// Наблюдение за зависимостями.
+    pub fn watchers(&self) -> WatchersConfig {
+        self.watchers
+    }
+
+    /// Управление инстансом.
+    pub fn control(&self) -> ControlConfig {
+        self.control
+    }
+
+    /// REST-слушатель, если включён.
+    pub fn rest(&self) -> Option<&RestConfig> {
+        self.rest.as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use redup_config::{Source, load};
+
+    use super::BootstrapConfig;
+    use crate::detection::Detection;
+    use crate::watch_mode::WatchMode;
+
+    #[test]
+    fn defaults_apply_without_a_section() {
+        let config = BootstrapConfig::default();
+        assert_eq!(config.watchers().mode(), WatchMode::Once);
+        assert_eq!(config.control().drain_timeout().as_secs(), 5);
+        assert!(config.control().oom().is_none());
+        let rest = config.rest().expect("the listener is on by default");
+        assert_eq!(rest.port(), 8080);
+    }
+
+    #[test]
+    fn section_is_read_from_the_common_file() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(
+            directory.path().join("config.yaml"),
+            "bootstrap:\n\
+             \x20 watchers:\n\
+             \x20   mode: startupThenObserve\n\
+             \x20   pullDelay: 3s\n\
+             \x20 control:\n\
+             \x20   drainTimeout: 12s\n\
+             \x20   oom:\n\
+             \x20     detection: boundary\n\
+             \x20 rest: ~\n",
+        )
+        .expect("the configuration file");
+        let source = Source::directory(directory.path());
+        let loaded = load::<BootstrapConfig>(&source).expect("the configuration is accepted");
+        let value = loaded.value;
+        assert_eq!(value.watchers().mode(), WatchMode::StartupThenObserve);
+        assert_eq!(value.watchers().pull_delay().as_secs(), 3);
+        assert_eq!(value.control().drain_timeout().as_secs(), 12);
+        assert_eq!(
+            value.control().oom().expect("oom is on").detection(),
+            Detection::Boundary
+        );
+        assert!(value.rest().is_none());
+    }
+}

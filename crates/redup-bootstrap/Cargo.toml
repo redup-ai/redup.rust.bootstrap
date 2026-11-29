@@ -6,7 +6,26 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+readme = "README.md"
+keywords = ["redup", "grpc", "service", "bootstrap"]
+categories = ["rust-patterns"]
+
+[dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true }
+redup-abstractions = { workspace = true }
+redup-config = { workspace = true }
+redup-config-derive = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true }
+tempfile = { workspace = true }
+tokio-util = { workspace = true }
+tower = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true

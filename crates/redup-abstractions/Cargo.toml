@@ -1,12 +1,23 @@
 [package]
 name = "redup-abstractions"
-description = "Контракты службы: модуль, здоровье, зависимости и ошибки."
+description = "Контракты состояния службы: здоровье модуля, зависимость и зонд."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-publish = false
+readme = "README.md"
+keywords = ["redup", "grpc", "health", "service"]
+categories = ["rust-patterns"]
+
+[dependencies]
+async-trait = { workspace = true }
+# Контрактам нужны только каналы состояния; остальное добавляет ядро.
+tokio = { workspace = true, default-features = false, features = ["sync", "rt"] }
+tokio-util = { workspace = true, default-features = false, features = ["rt"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros"] }
 
 [lints]
 workspace = true

@@ -13,3 +13,10 @@ pub trait Config: Node + Default {
     /// Описание: первый абзац doc-комментария типа. У раздела без описания — пустая строка.
     const DOC: &'static str;
 }
+
+/// Необязательная секция читается под именем секции `T`. `None` — секции нет или она обнулена.
+impl<T: Config> Config for Option<T> {
+    const NAME: &'static str = T::NAME;
+    const KEY: &'static str = T::KEY;
+    const DOC: &'static str = T::DOC;
+}

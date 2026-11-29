@@ -7,7 +7,7 @@
 
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "examples/trial"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,8 +20,26 @@ repository = "https://github.com/redup-ai/redup.rust.bootstrap"
 # Общий список версий зависимостей. Крейт ссылается на него строкой `имя.workspace = true`.
 [workspace.dependencies]
 # Собственный крейт. Версия требования повторяет версию workspace: при релизе меняются обе.
+redup-abstractions = { path = "crates/redup-abstractions", version = "0.1.0" }
+redup-config = { path = "crates/redup-config", version = "0.1.0" }
+redup-bootstrap = { path = "crates/redup-bootstrap", version = "0.1.0" }
 redup-config-derive = { path = "crates/redup-config-derive", version = "0.1.0" }
 redup-primitives = { path = "crates/redup-primitives", version = "0.1.0" }
+# Асинхронность платформы — Tokio: каналы состояния и токен отмены в контрактах, сигналы, время
+# и задачи — в ядре. Полную среду исполнения заводит служба.
+tokio = { version = "1.54", default-features = false, features = ["rt", "signal", "time", "sync", "net"] }
+tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
+# Асинхронные точки контрактов вызываются через `dyn`: макрос упаковывает будущее значение.
+async-trait = "0.1"
+# HTTP-слушатель инфраструктурных путей (`/readyz`, `/livez`): общий роутер платформы.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+# Журнал: события платформы; подписку и форматы настраивает ядро.
+tracing = "0.1"
+# Журнал эталонной службы: читаемый вывод в stderr с отбором по `RUST_LOG`.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "std"] }
+# Тесты инфраструктурных проб: роутер вызывается напрямую, без сокетов.
+http-body-util = "0.1"
+tower = { version = "0.5", default-features = false, features = ["util"] }
 # Для макроса `Config` крейта redup-config.
 proc-macro2 = "1.0"
 quote = "1.0"
