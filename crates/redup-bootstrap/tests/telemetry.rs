@@ -186,7 +186,7 @@ async fn metrics_follow_the_contract() -> TestResult<()> {
     let scrape = scrape(&body);
 
     // Служба и платформа.
-    let build = [("version", "0.1.0"), ("bootstrap_version", "0.2.0")];
+    let build = [("version", "0.1.0"), ("bootstrap_version", "0.3.0")];
     assert_eq!(number(&scrape, "build_info", &build), 1.0);
     let target = [("service_name", "trial"), ("service_version", "0.1.0")];
     assert_eq!(number(&scrape, "target_info", &target), 1.0);
