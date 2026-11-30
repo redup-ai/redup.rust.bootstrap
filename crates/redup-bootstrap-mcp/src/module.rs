@@ -21,6 +21,7 @@ pub struct McpModule {
     http: Http,
     metrics: Metrics,
     state: Arc<GatewayState>,
+    enforced: bool,
     health: Health,
 }
 
@@ -35,6 +36,8 @@ impl Module for McpModule {
         catalog: McpCatalog,
         ctx: &mut Context<'_>,
     ) -> Result<Self, ModuleError> {
+        let guard = ctx.surface_guard("mcp");
+        let enforced = guard.as_ref().is_some_and(|guard| guard.enforces());
         let binder = ctx.grpc().binder().clone();
         let metrics = Metrics::new(ctx.meter()).map_err(|error| -> ModuleError {
             Box::new(McpError::new(format!(
@@ -52,6 +55,10 @@ impl Module for McpModule {
             server_version,
         ));
         let router = router::build(Arc::clone(&state), &config, ctx.token());
+        let router = match &guard {
+            Some(guard) => guard.protect(router),
+            None => router,
+        };
         let http = ctx.http();
         http.surface("MCP", config.host(), config.port(), router)
             .map_err(|error| -> ModuleError { Box::new(error) })?;
@@ -64,16 +71,19 @@ impl Module for McpModule {
             http,
             metrics,
             state,
+            enforced,
             health,
         })
     }
 
     async fn start(&self) -> Result<(), ModuleError> {
+        let enforced = self.enforced;
         let published = Published::build(
             &self.catalog.bindings(),
             &self.binder,
             &self.config,
             &self.metrics,
+            enforced,
         )
         .map_err(|error| -> ModuleError { Box::new(error) })?;
         let tools = published.len();

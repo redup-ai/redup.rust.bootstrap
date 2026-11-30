@@ -17,6 +17,7 @@ mod method;
 mod openapi;
 mod route;
 pub mod services;
+mod surface;
 
 pub use binder::{BindError, Binder, LimitReached, MethodInfo, ServerSettings, ServiceInfo};
 pub use call_context::{
@@ -34,6 +35,7 @@ pub use services::{
     ControlProvider, HealthProvider, InfoProvider, LogStream, MetricsProvider, PlatformError,
     PlatformServices, bind_platform,
 };
+pub use surface::CallSurface;
 
 /// Ручка модуля для привязки служб: помнит, какому модулю принадлежат службы.
 #[derive(Clone)]

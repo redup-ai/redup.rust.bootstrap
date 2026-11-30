@@ -1,9 +1,13 @@
 //! Контракт эталонной службы и её gRPC-служба.
 
+use std::sync::Arc;
+
 use redup_bootstrap::client::{ClientError, ClientFactory};
 use redup_bootstrap::grpc::{
     CHAIN_LEVEL_HEADER, CORRELATION_HEADER, CallContext, TRACEPARENT_HEADER,
 };
+use redup_bootstrap_auth::{ExpiredPrincipal, Principal};
+use redup_bootstrap_sql::SqlModule;
 use redup_primitives::Address;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::{Request, Response, Status};
@@ -13,15 +17,50 @@ pub mod generated {
     include!(concat!(env!("OUT_DIR"), "/contracts.rs"));
 }
 
+/// Идентичность вызова из расширений запроса: принципал, просроченный принципал и сырой токен.
+fn identity<T>(request: &Request<T>) -> generated::ProbeIdentityReply {
+    let (subject, issuer, token_length) = request.extensions().get::<Principal>().map_or_else(
+        || (String::new(), String::new(), 0),
+        |principal| {
+            (
+                principal.subject().to_owned(),
+                principal.issuer().to_owned(),
+                u32::try_from(principal.raw_token().len()).unwrap_or(u32::MAX),
+            )
+        },
+    );
+    let expired_subject = request
+        .extensions()
+        .get::<ExpiredPrincipal>()
+        .map_or_else(String::new, |expired| {
+            expired.principal().subject().to_owned()
+        });
+    generated::ProbeIdentityReply {
+        subject,
+        issuer,
+        expired_subject,
+        token_length,
+    }
+}
+
+/// Ошибка запроса к базе на внутренней границе.
+fn database_error(error: sqlx::Error) -> Status {
+    redup_bootstrap::grpc::Error::internal(std::io::Error::other(format!(
+        "the database query failed: {error}"
+    )))
+    .into()
+}
+
 /// Реализация эталонной службы.
 pub struct TrialService {
     clients: ClientFactory,
+    database: Option<Arc<SqlModule>>,
 }
 
 impl TrialService {
-    /// Служба, вызывающая соседей через фабрику `clients`.
-    pub fn new(clients: ClientFactory) -> Self {
-        Self { clients }
+    /// Служба, вызывающая соседей через фабрику `clients`; база необязательна.
+    pub fn new(clients: ClientFactory, database: Option<Arc<SqlModule>>) -> Self {
+        Self { clients, database }
     }
 }
 
@@ -150,6 +189,54 @@ impl generated::trial_server::Trial for TrialService {
                 parts.join(","),
                 blob.size
             ),
+        }))
+    }
+
+    async fn probe_identity(
+        &self,
+        request: Request<generated::ProbeIdentityRequest>,
+    ) -> Result<Response<generated::ProbeIdentityReply>, Status> {
+        Ok(Response::new(identity(&request)))
+    }
+
+    async fn step_up_probe(
+        &self,
+        request: Request<generated::ProbeIdentityRequest>,
+    ) -> Result<Response<generated::ProbeIdentityReply>, Status> {
+        Ok(Response::new(identity(&request)))
+    }
+
+    async fn db_info(
+        &self,
+        _request: Request<generated::DbInfoRequest>,
+    ) -> Result<Response<generated::DbInfoReply>, Status> {
+        let Some(sql) = &self.database else {
+            return Err(Status::failed_precondition(
+                "the database is not configured",
+            ));
+        };
+        let pool = sql.pool();
+        let database: String = sqlx::query_scalar("SELECT current_database()")
+            .fetch_one(pool)
+            .await
+            .map_err(database_error)?;
+        let schema: Option<String> = sqlx::query_scalar("SELECT current_schema()")
+            .fetch_one(pool)
+            .await
+            .map_err(database_error)?;
+        let notes: i64 = sqlx::query_scalar("SELECT count(*) FROM notes")
+            .fetch_one(pool)
+            .await
+            .map_err(database_error)?;
+        let migrations: i64 = sqlx::query_scalar("SELECT count(*) FROM _sqlx_migrations")
+            .fetch_one(pool)
+            .await
+            .map_err(database_error)?;
+        Ok(Response::new(generated::DbInfoReply {
+            database,
+            schema: schema.unwrap_or_default(),
+            notes,
+            migrations,
         }))
     }
 

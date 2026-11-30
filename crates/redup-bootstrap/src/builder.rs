@@ -14,6 +14,7 @@ use crate::context::Context;
 use crate::dependency::{Dependencies, WatchSettings};
 use crate::entry::Entry;
 use crate::error::Error;
+use crate::guard::{CallGuards, SurfaceGuards};
 use crate::halt::Halt;
 use crate::http::HttpSurfaces;
 use crate::instance::Instance;
@@ -38,6 +39,7 @@ pub(crate) struct Assembled {
     pub(crate) grpc: Binder,
     pub(crate) http: HttpSurfaces,
     pub(crate) in_process: InProcess,
+    pub(crate) guards: CallGuards,
 }
 
 /// Сборка инстанса: читает конфигурацию, ставит журнал, создаёт модули в порядке объявления и
@@ -60,6 +62,8 @@ pub struct Builder {
     grpc: Binder,
     http: HttpSurfaces,
     in_process: InProcess,
+    guards: CallGuards,
+    surface_guards: SurfaceGuards,
     clients: Arc<ClientFactory>,
 }
 
@@ -97,6 +101,8 @@ impl Builder {
             grpc,
             http: HttpSurfaces::default(),
             in_process: InProcess::new(),
+            guards: CallGuards::default(),
+            surface_guards: SurfaceGuards::default(),
             clients,
         })
     }
@@ -129,6 +135,7 @@ impl Builder {
             grpc: self.grpc,
             http: self.http,
             in_process: self.in_process,
+            guards: self.guards,
         })
     }
 
@@ -189,6 +196,8 @@ impl Builder {
                 clients: &self.clients,
                 http: &self.http,
                 in_process: &self.in_process,
+                guards: &self.guards,
+                surface_guards: &self.surface_guards,
                 service: &self.service,
             },
         );

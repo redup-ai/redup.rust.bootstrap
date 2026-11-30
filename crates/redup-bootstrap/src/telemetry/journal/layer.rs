@@ -25,12 +25,13 @@ use super::state::level_code;
 use crate::telemetry::level::Level;
 
 /// Служебные цели журнала: транспорт и его библиотеки.
-const NOISY: [&str; 9] = [
+const NOISY: [&str; 10] = [
     "h2",
     "hyper",
     "hyper_util",
     "mio",
     "opentelemetry",
+    "reqwest",
     "rmcp",
     "rustls",
     "tonic",
@@ -166,6 +167,7 @@ mod tests {
         assert!(is_noisy("rmcp"));
         assert!(is_noisy("rmcp::transport"));
         assert!(is_noisy("h2::frame"));
+        assert!(is_noisy("reqwest::connect"));
         assert!(!is_noisy("trial::api"));
         assert!(!is_noisy("rmcpx"));
     }

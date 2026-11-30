@@ -168,13 +168,21 @@ impl CallContext {
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.trim().parse::<u32>().ok())
             .unwrap_or(0);
-        let deadline = headers
+        let deadline = Self::deadline_from(headers);
+        let transit = transit_headers(headers);
+        Self::new(correlation_id, chain_level, deadline, trace, transit, token)
+    }
+
+    /// Крайний срок по заголовку `grpc-timeout`; `None` — срок не задан.
+    ///
+    /// Нужен границе запроса до построения контекста: проверки вызова (например,
+    /// аутентификация) должны укладываться в тот же срок, что и метод.
+    pub fn deadline_from(headers: &http::HeaderMap) -> Option<Instant> {
+        headers
             .get(TIMEOUT_HEADER)
             .and_then(|value| value.to_str().ok())
             .and_then(parse_timeout)
-            .map(|timeout| Instant::now() + timeout);
-        let transit = transit_headers(headers);
-        Self::new(correlation_id, chain_level, deadline, trace, transit, token)
+            .map(|timeout| Instant::now() + timeout)
     }
 
     /// Идентификатор корреляции.

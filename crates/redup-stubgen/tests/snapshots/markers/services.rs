@@ -39,6 +39,21 @@ where
         ),
     ];
 
+    const AUTH: &'static [::redup_stubgen_runtime::AuthMarker] = &[
+        ::redup_stubgen_runtime::AuthMarker {
+            method: "/stubgen.markers.v1.StubService/Ping",
+            kind: ::redup_stubgen_runtime::AuthKind::Anonymous,
+        },
+        ::redup_stubgen_runtime::AuthMarker {
+            method: "/stubgen.markers.v1.StubService/Probe",
+            kind: ::redup_stubgen_runtime::AuthKind::Optional,
+        },
+        ::redup_stubgen_runtime::AuthMarker {
+            method: "/stubgen.markers.v1.StubService/Delete",
+            kind: ::redup_stubgen_runtime::AuthKind::StepUp,
+        },
+    ];
+
     const DESCRIPTORS: &'static [u8] = self::DESCRIPTORS;
 
     fn configure(self, compression: &::redup_bootstrap_grpc::CompressionSettings) -> Self {

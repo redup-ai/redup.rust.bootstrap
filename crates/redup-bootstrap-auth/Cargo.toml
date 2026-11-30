@@ -8,5 +8,34 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# Локальный издатель для тестов служб: подписывает токены и отдаёт discovery/JWKS.
+# Ключ подписи создаётся при запуске и в репозиторий не попадает.
+testing = ["dep:rand", "dep:rsa"]
+
+[dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+http = { workspace = true }
+jsonwebtoken = { workspace = true }
+rand = { workspace = true, optional = true }
+redup-bootstrap = { workspace = true }
+redup-bootstrap-grpc = { workspace = true }
+redup-config = { workspace = true }
+redup-stubgen-runtime = { workspace = true }
+reqwest = { workspace = true }
+rsa = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tonic = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
 [lints]
 workspace = true

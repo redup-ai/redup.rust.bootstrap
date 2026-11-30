@@ -1,5 +1,7 @@
 //! Контекст создания модуля.
 
+use std::sync::Arc;
+
 use redup_abstractions::Health;
 use redup_bootstrap_client::ClientFactory;
 use redup_bootstrap_grpc::{Binder, Grpc, InProcess};
@@ -7,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::apoptosis::Apoptosis;
 use crate::dependency::{Dependencies, DependencyBuilder};
+use crate::guard::{CallGuard, CallGuards, SurfaceGuard, SurfaceGuardError, SurfaceGuards};
 use crate::http::{Http, HttpSurfaces};
 use crate::stopper::Stopper;
 use crate::telemetry::Telemetry;
@@ -22,6 +25,8 @@ pub(crate) struct Platform<'a> {
     pub(crate) clients: &'a ClientFactory,
     pub(crate) http: &'a HttpSurfaces,
     pub(crate) in_process: &'a InProcess,
+    pub(crate) guards: &'a CallGuards,
+    pub(crate) surface_guards: &'a SurfaceGuards,
     pub(crate) service: &'a Service,
 }
 
@@ -125,6 +130,30 @@ impl<'a> Context<'a> {
     /// Вызов gRPC-метода в процессе: тот же роутер, что у слушателя, без сети.
     pub fn in_process(&self) -> InProcess {
         self.platform.in_process.clone()
+    }
+
+    /// Добавить проверку входящего gRPC-вызова: она выполняется до метода службы и может
+    /// дополнить запрос своим результатом (например, принципалом).
+    pub fn call_guard(&self, guard: Arc<dyn CallGuard>) {
+        self.platform.guards.register(guard);
+    }
+
+    /// Поставить защиту HTTP-поверхности `name`; её забирает модуль интеграции.
+    ///
+    /// # Ошибки
+    ///
+    /// [`SurfaceGuardError::Duplicate`] — защита с таким именем уже поставлена.
+    pub fn register_surface_guard(
+        &self,
+        name: &'static str,
+        guard: Arc<dyn SurfaceGuard>,
+    ) -> Result<(), SurfaceGuardError> {
+        self.platform.surface_guards.register(name, guard)
+    }
+
+    /// Защита HTTP-поверхности `name`, если её поставил модуль-поставщик.
+    pub fn surface_guard(&self, name: &str) -> Option<Arc<dyn SurfaceGuard>> {
+        self.platform.surface_guards.get(name)
     }
 
     /// Служба инстанса: имя и версия для сведений и MCP-сервера.

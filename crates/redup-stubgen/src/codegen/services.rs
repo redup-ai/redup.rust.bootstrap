@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use prost_types::MethodDescriptorProto;
 
 use crate::generate::OutputPaths;
+use crate::markers::Marker;
 use crate::names::upper_camel;
 use crate::scan::PackageDecl;
 
@@ -44,6 +45,26 @@ pub(crate) fn render(
             );
         }
         text.push_str("    ];\n\n");
+        let markers: Vec<(&str, &str)> = service
+            .methods
+            .iter()
+            .flat_map(|method| {
+                method
+                    .auth
+                    .iter()
+                    .filter_map(|marker| auth_kind(marker).map(|kind| (method.path.as_str(), kind)))
+            })
+            .collect();
+        if !markers.is_empty() {
+            text.push_str("    const AUTH: &'static [::redup_stubgen_runtime::AuthMarker] = &[\n");
+            for (path, kind) in markers {
+                let _ = writeln!(
+                    text,
+                    "        ::redup_stubgen_runtime::AuthMarker {{\n            method: \"{path}\",\n            kind: ::redup_stubgen_runtime::AuthKind::{kind},\n        }},"
+                );
+            }
+            text.push_str("    ];\n\n");
+        }
         let service_routes: Vec<&crate::routes::RouteDecl> = service
             .methods
             .iter()
@@ -97,6 +118,16 @@ pub(crate) fn render(
         );
     }
     text
+}
+
+/// Вид маркера аутентификации в манифесте; прочие маркеры к Auth не относятся.
+fn auth_kind(marker: &Marker) -> Option<&'static str> {
+    match marker {
+        Marker::Anonymous => Some("Anonymous"),
+        Marker::OptionalAuth => Some("Optional"),
+        Marker::StepUp => Some("StepUp"),
+        _ => None,
+    }
 }
 
 /// Вид вызова по признакам потоков.

@@ -74,6 +74,20 @@ jobs:
       fail-fast: false
       matrix:
         toolchain: [stable, '1.98.0']
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 1s
+          --health-timeout 5s
+          --health-retries 60
+    env:
+      REDUP_SQL_TEST_URL: postgres://postgres:password@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master

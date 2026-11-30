@@ -35,7 +35,7 @@ service Trial {
   // [mcp:proxy] Call a neighbour and return its answer or its error.
   rpc Proxy(ProxyRequest) returns (TrialMessage);
   // Нормализовать отпечаток: короткая запись превращается в 32 шестнадцатеричные цифры.
-  // [mcp:probe_hash] Normalize a 128-bit hash.
+  // [mcp:probe_hash] [optional-auth] Normalize a 128-bit hash.
   rpc ProbeHash(ProbeHashRequest) returns (ProbeHashReply) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {
@@ -44,7 +44,7 @@ service Trial {
     };
   }
   // Вернуть идентификатор в записи UUID.
-  // [mcp:probe_id] Normalize a UUID.
+  // [mcp:probe_id] [anonymous] Normalize a UUID.
   rpc ProbeId(ProbeIdRequest) returns (ProbeIdReply) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {
@@ -59,6 +59,23 @@ service Trial {
     option (google.api.http) = {
       post: "/v1/trial/echo/blob"
       body: "*"
+    };
+  }
+  // Вернуть идентичность вызова из расширений запроса.
+  // [mcp:probe_identity] [optional-auth] Echo the caller identity.
+  rpc ProbeIdentity(ProbeIdentityRequest) returns (ProbeIdentityReply) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Потребовать свежую повторную аутентификацию.
+  // [mcp:step_up_probe] [step-up] Require a fresh re-authentication.
+  rpc StepUpProbe(ProbeIdentityRequest) returns (ProbeIdentityReply) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // Вернуть состояние базы: имя, схему, число заметок и миграций.
+  rpc DbInfo(DbInfoRequest) returns (DbInfoReply) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {
+      get: "/v1/trial/db"
     };
   }
 }
@@ -158,4 +175,34 @@ message Blob {
 message EchoBlobReply {
   // Текстовое описание.
   string text = 1;
+}
+
+// Запрос идентичности вызова.
+message ProbeIdentityRequest {}
+
+// Идентичность вызова, проверенная аутентификацией.
+message ProbeIdentityReply {
+  // Субъект токена.
+  string subject = 1;
+  // Издатель токена.
+  string issuer = 2;
+  // Субъект просроченного, но подлинного токена на опциональном методе.
+  string expired_subject = 3;
+  // Длина сырого токена: 0 — токена не было.
+  uint32 token_length = 4;
+}
+
+// Запрос состояния базы.
+message DbInfoRequest {}
+
+// Состояние базы эталонной службы.
+message DbInfoReply {
+  // Имя базы.
+  string database = 1;
+  // Текущая схема.
+  string schema = 2;
+  // Число заметок.
+  int64 notes = 3;
+  // Число применённых миграций.
+  int64 migrations = 4;
 }

@@ -10,6 +10,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tonic::body::Body;
 use tower::Service;
 
+use redup_stubgen_runtime::AuthMarker;
+
 use crate::compression::CompressionSettings;
 use crate::method::{CallKind, Method};
 
@@ -106,6 +108,7 @@ struct Inner {
     descriptors: Vec<Vec<u8>>,
     http_routes: Vec<crate::HttpRoute>,
     openapi: Vec<crate::OpenApiDocument>,
+    auth: Vec<AuthMarker>,
 }
 
 impl Binder {
@@ -119,6 +122,7 @@ impl Binder {
                 descriptors: Vec::new(),
                 http_routes: Vec::new(),
                 openapi: Vec::new(),
+                auth: Vec::new(),
             })),
             settings,
         }
@@ -155,6 +159,11 @@ impl Binder {
         }
         inner.routes.add_service(service);
         inner.http_routes.extend_from_slice(http_routes);
+        for marker in S::AUTH {
+            if !inner.auth.contains(marker) {
+                inner.auth.push(*marker);
+            }
+        }
         for document in openapi {
             if !inner
                 .openapi
@@ -243,6 +252,11 @@ impl Binder {
     /// Документы OpenAPI пакетов привязанных служб.
     pub fn openapi_documents(&self) -> Vec<crate::OpenApiDocument> {
         lock(&self.inner).openapi.clone()
+    }
+
+    /// Маркеры аутентификации привязанных служб в порядке привязки.
+    pub fn auth(&self) -> Vec<AuthMarker> {
+        lock(&self.inner).auth.clone()
     }
 
     /// Забрать построенные маршруты. Повторный вызов даёт пустой маршрут.

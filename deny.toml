@@ -15,7 +15,18 @@ confidence-threshold = 0.8
 # `Zlib` — foldhash (через hashlink у yaml-rust2, разбор YAML для конфигурации);
 # `BSD-3-Clause` — matchit, маршрутизатор axum (HTTP-слушатель инфраструктурных путей);
 # `Apache-2.0` — sync_wrapper, обёртка непереносимых типов axum и tower (тот же слушатель).
-allow = ["MIT", "Unicode-3.0", "Zlib", "BSD-3-Clause", "Apache-2.0"]
+# `ISC` — ring, rustls-webpki, untrusted и simple_asn1: криптография JWT и HTTPS-клиент
+# discovery/JWKS издателя;
+# `CDLA-Permissive-2.0` — webpki-roots, корневые сертификаты того же клиента.
+allow = [
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+    "BSD-3-Clause",
+    "Apache-2.0",
+    "ISC",
+    "CDLA-Permissive-2.0",
+]
 
 # Несколько версий одной зависимости в дереве — предупреждение.
 [bans]

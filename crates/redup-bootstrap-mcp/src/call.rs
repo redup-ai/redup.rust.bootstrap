@@ -2,9 +2,9 @@
 
 use std::time::{Duration, Instant};
 
-use http::HeaderMap;
+use http::{Extensions, HeaderMap};
 use prost_reflect::{DynamicMessage, SerializeOptions};
-use redup_bootstrap_grpc::{CORRELATION_HEADER, InProcessError, details};
+use redup_bootstrap_grpc::{CORRELATION_HEADER, CallSurface, InProcessError, details};
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
@@ -29,6 +29,7 @@ pub(crate) async fn call(
     tool: &PublishedTool,
     arguments: &Map<String, Value>,
     headers: &HeaderMap,
+    extensions: &Extensions,
     cancelled: CancellationToken,
 ) -> CallToolResult {
     let started = Instant::now();
@@ -59,7 +60,9 @@ pub(crate) async fn call(
     let response = tokio::select! {
         _ = cancelled.cancelled() => Err(CallFailure::Cancelled),
         _ = sleep(timeout) => Err(CallFailure::Cancelled),
-        result = state.in_process.call(
+        result = state.in_process.call_with(
+            CallSurface::Mcp,
+            extensions,
             &tool.method,
             &bytes,
             headers,

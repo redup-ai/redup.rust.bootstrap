@@ -76,6 +76,11 @@ pub trait GrpcService: tonic::server::NamedService + Clone + Send + Sync + 'stat
     /// учитываются один раз.
     const OPENAPI: &'static [crate::OpenApiDocument] = &[];
 
+    /// Маркеры аутентификации методов из proto-контракта.
+    ///
+    /// Пусто — у методов службы маркеров нет. Сборка инстанса передаёт маркеры слою Auth.
+    const AUTH: &'static [redup_stubgen_runtime::AuthMarker] = &[];
+
     /// Применить настройки сжатия к серверу службы.
     fn configure(self, compression: &crate::CompressionSettings) -> Self;
 }

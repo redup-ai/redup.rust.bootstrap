@@ -9,13 +9,14 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
-use http::HeaderMap;
 use http::header::{CONTENT_TYPE, TE};
+use http::{Extensions, HeaderMap};
 use http_body_util::BodyExt as _;
 use tonic::Status;
 use tower::ServiceExt as _;
 
 use crate::internal::InternalCall;
+use crate::surface::CallSurface;
 
 /// Роутер gRPC, доступный модулям для вызова методов в процессе.
 #[derive(Clone, Default)]
@@ -95,10 +96,72 @@ impl InProcess {
         correlation: &str,
         timeout: Option<Duration>,
     ) -> Result<Vec<u8>, InProcessError> {
+        self.call_on(
+            CallSurface::Grpc,
+            path,
+            message,
+            headers,
+            correlation,
+            timeout,
+        )
+        .await
+    }
+
+    /// То же с явной поверхностью вызова: транскодер объявляет `transcoding`, шлюз MCP — `mcp`.
+    ///
+    /// # Ошибки
+    ///
+    /// [`InProcessError`] — роутер не готов, метод вернул статус или ответ не разобран.
+    pub async fn call_on(
+        &self,
+        surface: CallSurface,
+        path: &str,
+        message: &[u8],
+        headers: &HeaderMap,
+        correlation: &str,
+        timeout: Option<Duration>,
+    ) -> Result<Vec<u8>, InProcessError> {
+        self.call_with(
+            surface,
+            &Extensions::new(),
+            path,
+            message,
+            headers,
+            correlation,
+            timeout,
+        )
+        .await
+    }
+
+    /// То же с расширениями запроса: они копируются в вызов, и обработчик получает их так же,
+    /// как получил бы на своей поверхности (например, принципала, проверенного шлюзом).
+    ///
+    /// # Ошибки
+    ///
+    /// [`InProcessError`] — роутер не готов, метод вернул статус или ответ не разобран.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn call_with(
+        &self,
+        surface: CallSurface,
+        extensions: &Extensions,
+        path: &str,
+        message: &[u8],
+        headers: &HeaderMap,
+        correlation: &str,
+        timeout: Option<Duration>,
+    ) -> Result<Vec<u8>, InProcessError> {
         let Some(router) = self.router.get() else {
             return Err(InProcessError::NotReady);
         };
-        let request = request(path, message, headers, correlation, timeout)?;
+        let request = request(
+            surface,
+            extensions,
+            path,
+            message,
+            headers,
+            correlation,
+            timeout,
+        )?;
         let response = match router.clone().oneshot(request).await {
             Ok(response) => response,
             Err(never) => match never {},
@@ -122,6 +185,8 @@ impl InProcess {
 
 /// Собирает HTTP/2-запрос gRPC с контекстом исходного запроса.
 fn request(
+    surface: CallSurface,
+    extensions: &Extensions,
     path: &str,
     message: &[u8],
     headers: &HeaderMap,
@@ -172,6 +237,8 @@ fn request(
     let mut request = builder.body(body).map_err(|error| {
         InProcessError::Transport(format!("the in-process request is not built: {error}"))
     })?;
+    request.extensions_mut().extend(extensions.clone());
+    request.extensions_mut().insert(surface);
     request.extensions_mut().insert(InternalCall);
     Ok(request)
 }

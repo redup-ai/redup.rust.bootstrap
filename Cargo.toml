@@ -26,6 +26,8 @@ redup-bootstrap = { path = "crates/redup-bootstrap", version = "0.2.0" }
 redup-bootstrap-grpc = { path = "crates/redup-bootstrap-grpc", version = "0.2.0" }
 redup-bootstrap-rest = { path = "crates/redup-bootstrap-rest", version = "0.2.0" }
 redup-bootstrap-mcp = { path = "crates/redup-bootstrap-mcp", version = "0.2.0" }
+redup-bootstrap-auth = { path = "crates/redup-bootstrap-auth", version = "0.2.0" }
+redup-bootstrap-sql = { path = "crates/redup-bootstrap-sql", version = "0.2.0" }
 redup-bootstrap-client = { path = "crates/redup-bootstrap-client", version = "0.2.0" }
 redup-config-derive = { path = "crates/redup-config-derive", version = "0.2.0" }
 redup-primitives = { path = "crates/redup-primitives", version = "0.2.0" }
@@ -101,6 +103,18 @@ syn = "3.0"
 # JSON: проекция сообщений, плоское тело ошибки и документ OpenAPI.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# JWT: разбор заголовка, проверка подписи и сроков, наборы ключей JWKS.
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
+# HTTP-клиент для discovery и JWKS издателя: HTTP/1.1 поверх rustls с корнями webpki.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Base64url без выравнивания: части JWT и отпечатки ключей.
+base64 = "0.23"
+# PostgreSQL: пул соединений и нумерованные миграции схемы. Возможность `migrate` даёт реестр
+# применённых миграций, `postgres` — драйвер, `tls-rustls-ring` — шифрование без системных библиотек.
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "tls-rustls-ring", "migrate"] }
+# Тестовый издатель Auth: ключ подписи создаётся при запуске, в репозитории его нет.
+rand = "0.10"
+rsa = "0.10"
 # Разбор query-строки HTTP-запроса в список пар: повторяющиеся ключи сохраняются.
 serde_urlencoded = "0.7"
 # GZip для HTTP-ответов; zlib-rs — быстрый и без C-зависимостей.

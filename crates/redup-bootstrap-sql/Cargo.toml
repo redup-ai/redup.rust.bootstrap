@@ -8,5 +8,25 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[dependencies]
+redup-bootstrap = { workspace = true }
+redup-config = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[features]
+# Временная база для тестов служб.
+testing = []
+
+[dev-dependencies]
+redup-bootstrap = { workspace = true }
+redup-config = { workspace = true }
+sqlx = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio-util = { workspace = true }
+
 [lints]
 workspace = true

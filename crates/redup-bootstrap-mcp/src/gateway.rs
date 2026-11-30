@@ -80,6 +80,7 @@ impl Published {
         binder: &Binder,
         config: &McpConfig,
         metrics: &Metrics,
+        enforced: bool,
     ) -> Result<Self, McpError> {
         let pool = descriptor_pool(binder)?;
         let formats = Formats::from_bindings(bindings);
@@ -112,7 +113,7 @@ impl Published {
         let mut hidden = Vec::new();
         let mut filtered = Vec::new();
         for tool in candidates {
-            if !published(&tool, config) {
+            if !published(&tool, config, enforced) {
                 hidden.push(tool.name.clone());
                 continue;
             }
@@ -147,7 +148,7 @@ impl Published {
                  authentication or allowMutations"
             );
         }
-        if config.allow_mutations() && filtered.iter().any(|tool| !tool.read_only) {
+        if config.allow_mutations() && !enforced && filtered.iter().any(|tool| !tool.read_only) {
             tracing::warn!(
                 "the MCP gate publishes mutating tools without enforced authentication \
                  (allowMutations: true)"
@@ -232,9 +233,10 @@ impl Published {
     }
 }
 
-/// Правило публикации: read-only всегда, изменяющие — только по настройке.
-fn published(tool: &PublishedTool, config: &McpConfig) -> bool {
-    tool.read_only || config.allow_mutations()
+/// Правило публикации: read-only всегда, изменяющие — при принудительной аутентификации
+/// поверхности MCP либо по явной настройке.
+fn published(tool: &PublishedTool, config: &McpConfig, enforced: bool) -> bool {
+    tool.read_only || enforced || config.allow_mutations()
 }
 
 /// Опубликованный инструмент: протокольное описание, типы и метрики.

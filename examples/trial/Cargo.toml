@@ -19,7 +19,10 @@ tonic = { workspace = true }
 async-trait = { workspace = true }
 redup-abstractions = { workspace = true }
 redup-bootstrap = { workspace = true }
+redup-bootstrap-auth = { workspace = true }
 redup-bootstrap-mcp = { workspace = true }
+redup-bootstrap-sql = { workspace = true }
+sqlx = { workspace = true, features = ["macros"] }
 redup-config = { workspace = true }
 redup-primitives = { workspace = true }
 redup-config-derive = { workspace = true }
@@ -32,6 +35,8 @@ redup-stubgen = { workspace = true }
 
 [dev-dependencies]
 futures-util = "0.3"
+redup-bootstrap-auth = { workspace = true, features = ["testing"] }
+redup-bootstrap-sql = { workspace = true, features = ["testing"] }
 redup-bootstrap-client = { workspace = true }
 redup-bootstrap-grpc = { workspace = true }
 prost = { workspace = true }

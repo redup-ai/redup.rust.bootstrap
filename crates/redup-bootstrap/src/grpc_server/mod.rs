@@ -21,6 +21,7 @@ use tonic::Status;
 use tracing::Instrument as _;
 
 use crate::grpc_server::body::{CallState, TrackedBody, deadline};
+use crate::guard::CallGuard;
 use crate::telemetry::Telemetry;
 use crate::telemetry::load::LoadKind;
 use crate::telemetry::load::Work;
@@ -43,6 +44,8 @@ pub(crate) struct State {
     pub(crate) debug_info: bool,
     /// Токен инстанса: отменяет вызовы при остановке.
     pub(crate) token: CancellationToken,
+    /// Проверки входящего вызова, поставленные модулями.
+    pub(crate) guards: Vec<Arc<dyn CallGuard>>,
 }
 
 /// Собирает роутер gRPC: службы, граница запроса и общий слушатель.
@@ -71,10 +74,10 @@ async fn handle(
     let method = state.binder.method(&path);
     let opened = request::open(request.headers(), &path, "POST");
     let span = opened.span;
+    let correlation_id = opened.correlation_id;
     let token = state.token.child_token();
-    let context = CallContext::from_headers_with(request.headers(), opened.trace, token.clone());
-    let correlation_id = context.correlation_id().to_owned();
-    if let Some(deadline) = context.deadline() {
+    request.extensions_mut().insert(token.clone());
+    if let Some(deadline) = CallContext::deadline_from(request.headers()) {
         let token = token.clone();
         tokio::spawn(async move {
             tokio::select! {
@@ -83,6 +86,40 @@ async fn handle(
             }
         });
     }
+    // Проверки модулей идут до построения контекста вызова: проверка может убрать из запроса
+    // заголовки, которые не должны уехать в исходящие вызовы (невалидный токен на optional).
+    for guard in &state.guards {
+        match AssertUnwindSafe(guard.guard(&mut request))
+            .catch_unwind()
+            .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(status)) => {
+                let response = error_response(&state, &correlation_id, status.clone());
+                state.telemetry.grpc_handled(
+                    method.map_or(path.as_str(), |method| method.path),
+                    status.code(),
+                );
+                return response;
+            }
+            Err(panic) => {
+                // Сама паника уже записана перехватчиком с местом и стеком.
+                tracing::warn!(
+                    path,
+                    error = %crate::panic_error::Panic::from_payload(Some(panic)),
+                    "the call guard failed after a panic recorded above"
+                );
+                let status = Status::internal("the call guard panicked");
+                let response = error_response(&state, &correlation_id, status.clone());
+                state.telemetry.grpc_handled(
+                    method.map_or(path.as_str(), |method| method.path),
+                    status.code(),
+                );
+                return response;
+            }
+        }
+    }
+    let context = CallContext::from_headers_with(request.headers(), opened.trace, token.clone());
 
     let service = state.binder.service_of(&path);
     let permit = match service

@@ -8,12 +8,12 @@
 
 ## Состояние
 
-Реализованы этапы 9 и первая часть этапа 10 — шлюз MCP; версия `0.3.0` ещё не выпущена.
-Опубликована платформа `0.2.0`. Реализованы крейты
+Реализованы этапы 9 и части этапа 10 — шлюз MCP, аутентификация и PostgreSQL; версия `0.3.0` ещё
+не выпущена. Опубликована платформа `0.2.0`. Реализованы крейты
 `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`, `redup-stubgen`,
 `redup-stubgen-runtime`, `redup-cliar`, `redup-cliar-mcp`, `redup-bootstrap-grpc`,
-`redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap-mcp`, `redup-bootstrap`
-и `redup-bootstrap-cli`.
+`redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap-auth`, `redup-bootstrap-mcp`,
+`redup-bootstrap-sql`, `redup-bootstrap` и `redup-bootstrap-cli`.
 Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
 нагрузку, страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`.
 Транспорт даёт gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки, фабрику
@@ -51,7 +51,9 @@
 | [redup-stubgen](crates/redup-stubgen/README.md) | Кодогенерация контрактов из proto: маркеры, манифесты, дескрипторы |
 | [redup-stubgen-runtime](crates/redup-stubgen-runtime/README.md) | Типы сгенерированного кода: идентификаторы, отпечатки, маски, манифесты |
 | [redup-bootstrap](crates/redup-bootstrap/README.md) | Инстанс службы: модули, жизненный цикл, пробы |
+| [redup-bootstrap-auth](crates/redup-bootstrap-auth/README.md) | JWT/OIDC: поверхности, режимы, кэш ключей, принципал, step-up |
 | [redup-bootstrap-mcp](crates/redup-bootstrap-mcp/README.md) | Шлюз MCP: инструменты из методов gRPC, группы, безопасные ошибки, метрики |
+| [redup-bootstrap-sql](crates/redup-bootstrap-sql/README.md) | PostgreSQL: пул, зависимость, нумерованные миграции под advisory-локом, метрики |
 
 Документация написана на русском языке, сообщения журнала и ошибок — на английском.
 
@@ -73,7 +75,6 @@ scripts/check-repo.sh            # формулировки, ссылки и о�
 ## Лицензия
 
 [MIT](LICENSE)
-
 ---
 
 *English.* redup.rust.bootstrap is a platform for microservices and command-line tools in Rust: typed configuration, gRPC contracts from proto, service lifetime and health, observability. The project is under development and no crates are published yet. Documentation is written in Russian. MIT license.

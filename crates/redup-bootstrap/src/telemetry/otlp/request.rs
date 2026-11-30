@@ -71,5 +71,6 @@ pub(crate) fn open(
             span: span_id,
             sampled,
         },
+        correlation_id: correlation_id.to_owned(),
     }
 }

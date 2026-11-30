@@ -69,8 +69,17 @@ impl ServerHandler for Server {
         };
         let parts = context.extensions.get::<http::request::Parts>();
         let headers = parts.map_or_else(http::HeaderMap::new, |parts| parts.headers.clone());
+        let extensions = parts.map_or_else(http::Extensions::new, |parts| parts.extensions.clone());
         let arguments = request.arguments.unwrap_or_default();
-        let result = call::call(&self.state, tool, &arguments, &headers, context.ct).await;
+        let result = call::call(
+            &self.state,
+            tool,
+            &arguments,
+            &headers,
+            &extensions,
+            context.ct,
+        )
+        .await;
         Ok(CallToolResponse::Complete(result))
     }
 

@@ -17,6 +17,8 @@ pub(crate) struct Opened {
     pub(crate) span: tracing::Span,
     /// Идентификаторы отрезка.
     pub(crate) trace: TraceIds,
+    /// Идентификатор корреляции запроса.
+    pub(crate) correlation_id: String,
 }
 
 /// Открывает отрезок запроса по заголовкам: корреляция из `X-Correlation-ID` или новый
@@ -59,6 +61,7 @@ pub(crate) fn open_with(
                 span: new_span,
                 sampled: parent.is_none_or(|parent| parent.sampled),
             },
+            correlation_id,
         }
     }
     #[cfg(feature = "otlp")]

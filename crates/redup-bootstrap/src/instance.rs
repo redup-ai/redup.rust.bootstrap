@@ -21,6 +21,7 @@ use crate::builder::Assembled;
 use crate::dependency::Dependencies;
 use crate::error::Error;
 use crate::grpc_server::{self, providers};
+use crate::guard::CallGuards;
 use crate::halt::{Halt, Stop};
 use crate::http::{HttpSurfaces, Surface};
 use crate::info_source::InfoSource;
@@ -86,6 +87,7 @@ pub struct Instance {
     grpc: Binder,
     http: HttpSurfaces,
     in_process: redup_bootstrap_grpc::InProcess,
+    guards: CallGuards,
     instance_id: String,
 }
 
@@ -207,6 +209,7 @@ impl Instance {
             grpc,
             http,
             in_process,
+            guards,
         } = assembled;
         let handles = dependencies.iter().map(Dependencies::handles).collect();
         let info = Arc::new(InfoSource::new(
@@ -230,6 +233,7 @@ impl Instance {
             grpc,
             http,
             in_process,
+            guards,
             instance_id,
         }
     }
@@ -683,6 +687,7 @@ impl Instance {
             exposure: config.map_or_else(Default::default, |grpc| grpc.errors().exposure()),
             debug_info: config.is_none_or(|grpc| grpc.errors().debug_info()),
             token: self.token.child_token(),
+            guards: self.guards.all(),
         };
         let router = grpc_server::router(self.grpc.take_routes(), state);
         let _ = self.in_process.set(router.clone());

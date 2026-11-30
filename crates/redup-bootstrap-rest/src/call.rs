@@ -9,7 +9,7 @@ use http::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST, TE};
 use http_body_util::BodyExt as _;
 use prost::Message as _;
 use prost_reflect::{DescriptorPool, DynamicMessage};
-use redup_bootstrap_grpc::{HttpRoute, InternalCall};
+use redup_bootstrap_grpc::{CallSurface, HttpRoute, InternalCall};
 use tonic::Status;
 use tower::ServiceExt as _;
 
@@ -132,6 +132,7 @@ fn request(
     let mut request = builder.body(body).map_err(|error| {
         CallError::Transport(format!("the internal request is not built: {error}"))
     })?;
+    request.extensions_mut().insert(CallSurface::Transcoding);
     request.extensions_mut().insert(InternalCall);
     Ok(request)
 }
