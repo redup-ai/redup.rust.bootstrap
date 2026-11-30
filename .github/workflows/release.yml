@@ -1,11 +1,24 @@
 # Публикация на crates.io по тегу `v<версия>`: после зелёного CI на master. Версия workspace должна
 # равняться тегу. Токен — секрет `CARGO_REGISTRY_TOKEN` окружения `release`. Публикуются крейты
 # без пометки `publish = false`.
+#
+# Ручной запуск — восстановление после частичной публикации: `crates` перечисляет оставшиеся
+# крейты, `ref` задаёт тег, из которого их собирать (обычно `v<версия>`).
 name: Публикация
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      crates:
+        description: 'Крейты через пробел; для ручного запуска обязательно'
+        required: false
+        default: ''
+      ref:
+        description: 'Ref для checkout, например v0.1.0; пусто — текущая ветка'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -25,8 +38,11 @@ jobs:
     environment: release
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Версия равна тегу
+        if: github.event_name == 'push'
         run: |
           versions=$(cargo metadata --no-deps --offline --format-version 1 | jq -r '.packages[].version' | sort -u)
           if [[ "${GITHUB_REF_NAME}" != "v${versions}" ]]; then
@@ -34,6 +50,19 @@ jobs:
             exit 1
           fi
       - name: Публикация
-        run: cargo publish --workspace --locked
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CRATES: ${{ inputs.crates }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            if [[ -z "${CRATES}" ]]; then
+              echo "the crates input is required for a manual run" >&2
+              exit 1
+            fi
+            for crate in ${CRATES}; do
+              cargo publish -p "${crate}" --locked
+              sleep 20
+            done
+          else
+            cargo publish --workspace --locked
+          fi
