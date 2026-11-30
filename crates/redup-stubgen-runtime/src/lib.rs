@@ -26,4 +26,4 @@ pub use crate::error::MarkerError;
 pub use crate::marker::{
     guid_from_text, guid_to_text, hash_from_bytes, hash_from_text, hash_to_bytes, hash_to_text,
 };
-pub use crate::mcp::{Idempotency, ParamKind, Tool, ToolParam};
+pub use crate::mcp::{FieldFormat, FieldFormatKind, Idempotency, ParamKind, Tool, ToolParam};

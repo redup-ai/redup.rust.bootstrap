@@ -101,6 +101,58 @@ impl generated::trial_server::Trial for TrialService {
         self.uni_calling(request).await
     }
 
+    async fn probe_hash(
+        &self,
+        request: Request<generated::ProbeHashRequest>,
+    ) -> Result<Response<generated::ProbeHashReply>, Status> {
+        let value = request
+            .into_inner()
+            .value_hash()
+            .map_err(|error| Status::invalid_argument(error.to_string()))?;
+        Ok(Response::new(generated::ProbeHashReply {
+            value: value.to_string(),
+        }))
+    }
+
+    async fn probe_id(
+        &self,
+        request: Request<generated::ProbeIdRequest>,
+    ) -> Result<Response<generated::ProbeIdReply>, Status> {
+        let value = request
+            .into_inner()
+            .value_uuid()
+            .map_err(|error| Status::invalid_argument(error.to_string()))?
+            .ok_or_else(|| Status::invalid_argument("the identifier is empty"))?;
+        Ok(Response::new(generated::ProbeIdReply {
+            value: value.to_string(),
+        }))
+    }
+
+    async fn echo_blob(
+        &self,
+        request: Request<generated::EchoBlobRequest>,
+    ) -> Result<Response<generated::EchoBlobReply>, Status> {
+        let blob = request.into_inner().blob.unwrap_or_default();
+        let hash = blob
+            .hash_hash()
+            .map_err(|error| Status::invalid_argument(error.to_string()))?;
+        let parent = blob
+            .parent_hash()
+            .map_err(|error| Status::invalid_argument(error.to_string()))?;
+        let parts = blob
+            .parts_hashes()
+            .map_err(|error| Status::invalid_argument(error.to_string()))?;
+        let parent = parent.map_or_else(|| "none".to_owned(), |value| value.to_string());
+        let parts: Vec<String> = parts.iter().map(ToString::to_string).collect();
+        Ok(Response::new(generated::EchoBlobReply {
+            text: format!(
+                "hash={hash};parent={parent};parts={};size={}",
+                parts.join(","),
+                blob.size
+            ),
+        }))
+    }
+
     async fn proxy(
         &self,
         request: Request<generated::ProxyRequest>,

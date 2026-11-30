@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use redup_bootstrap_client::{CallLoad, ClientFactory, Settings as ClientSettings};
-use redup_bootstrap_grpc::{Binder, CompressionSettings, ServerSettings};
+use redup_bootstrap_grpc::{Binder, CompressionSettings, InProcess, ServerSettings};
 use redup_config::{Config, Problem, Source, load, status};
 use tokio_util::sync::CancellationToken;
 
@@ -15,6 +15,7 @@ use crate::dependency::{Dependencies, WatchSettings};
 use crate::entry::Entry;
 use crate::error::Error;
 use crate::halt::Halt;
+use crate::http::HttpSurfaces;
 use crate::instance::Instance;
 use crate::link::Link;
 use crate::module::Module;
@@ -35,6 +36,8 @@ pub(crate) struct Assembled {
     pub(crate) halt: Halt,
     pub(crate) instance_id: String,
     pub(crate) grpc: Binder,
+    pub(crate) http: HttpSurfaces,
+    pub(crate) in_process: InProcess,
 }
 
 /// Сборка инстанса: читает конфигурацию, ставит журнал, создаёт модули в порядке объявления и
@@ -55,6 +58,8 @@ pub struct Builder {
     halt: Halt,
     instance_id: String,
     grpc: Binder,
+    http: HttpSurfaces,
+    in_process: InProcess,
     clients: Arc<ClientFactory>,
 }
 
@@ -90,6 +95,8 @@ impl Builder {
             halt: Halt::new(),
             instance_id,
             grpc,
+            http: HttpSurfaces::default(),
+            in_process: InProcess::new(),
             clients,
         })
     }
@@ -120,6 +127,8 @@ impl Builder {
             halt: self.halt,
             instance_id: self.instance_id,
             grpc: self.grpc,
+            http: self.http,
+            in_process: self.in_process,
         })
     }
 
@@ -178,6 +187,9 @@ impl Builder {
                 telemetry: &self.telemetry,
                 grpc: &self.grpc,
                 clients: &self.clients,
+                http: &self.http,
+                in_process: &self.in_process,
+                service: &self.service,
             },
         );
         let module = M::create(value, args, &mut context)

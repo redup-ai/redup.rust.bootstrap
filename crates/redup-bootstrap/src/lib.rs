@@ -122,6 +122,7 @@ pub use crate::control_config::ControlConfig;
 pub use crate::dependency::{CustomProbe, DependencyBuilder, Init, grpc_probe};
 pub use crate::error::{Error, ModuleError};
 pub use crate::grpc_config::{ErrorConfig, GrpcConfig};
+pub use crate::http::{Http, HttpError};
 pub use crate::instance::{Instance, State};
 pub use crate::link::Link;
 pub use crate::module::Module;

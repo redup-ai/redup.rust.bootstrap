@@ -1,7 +1,9 @@
 //! Инстанс службы: модули, слушатели и жизненный цикл.
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::net::SocketAddr;
+use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,7 +13,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use redup_bootstrap_grpc::{Binder, OpenApiDocument, PlatformServices, bind_platform};
-use redup_bootstrap_rest::{BuildError, Transcoder, TranscodingConfig};
+use redup_bootstrap_rest::{Transcoder, TranscodingConfig};
 
 use crate::apoptosis::Apoptosis;
 use crate::bootstrap_config::BootstrapConfig;
@@ -20,6 +22,7 @@ use crate::dependency::Dependencies;
 use crate::error::Error;
 use crate::grpc_server::{self, providers};
 use crate::halt::{Halt, Stop};
+use crate::http::{HttpSurfaces, Surface};
 use crate::info_source::InfoSource;
 use crate::listener::{Listener, Routes};
 use crate::memory;
@@ -79,7 +82,10 @@ pub struct Instance {
     listener: Option<Listener>,
     grpc_listener: Option<Listener>,
     transcoding_listener: Option<Listener>,
+    extra_listeners: Vec<Listener>,
     grpc: Binder,
+    http: HttpSurfaces,
+    in_process: redup_bootstrap_grpc::InProcess,
     instance_id: String,
 }
 
@@ -128,6 +134,51 @@ fn fallback(
     }
 }
 
+/// Заявки поверхностей, чей адрес совпадает с `host:port`, забираются из общего списка.
+fn take_address(surfaces: &mut Vec<Surface>, host: &str, port: u16) -> Vec<Surface> {
+    let mut matched = Vec::new();
+    let mut rest = Vec::with_capacity(surfaces.len());
+    for surface in std::mem::take(surfaces) {
+        if surface.host == host && surface.port == port {
+            matched.push(surface);
+        } else {
+            rest.push(surface);
+        }
+    }
+    *surfaces = rest;
+    matched
+}
+
+/// Поверхность на порту встроенного слушателя обязана совпасть с ним по хосту.
+fn host_mismatch(surfaces: &[Surface], host: &str, port: u16) -> Result<(), Error> {
+    let Some(surface) = surfaces
+        .iter()
+        .find(|surface| surface.port == port && surface.host != host)
+    else {
+        return Ok(());
+    };
+    Err(Error::Surface {
+        what: surface.what,
+        reason: format!("its host must match '{host}' on the shared port {port}"),
+    })
+}
+
+/// Сливает роутеры поверхностей в общий роутер; совпадение маршрутов — ошибка старта.
+fn merge_surfaces(mut router: axum::Router, surfaces: &[Surface]) -> Result<axum::Router, Error> {
+    for surface in surfaces {
+        let merged =
+            std::panic::catch_unwind(AssertUnwindSafe(|| router.merge(surface.router.clone())));
+        router = merged.map_err(|_| Error::Surface {
+            what: surface.what,
+            reason: format!(
+                "its routes overlap another surface on the shared port {}",
+                surface.address()
+            ),
+        })?;
+    }
+    Ok(router)
+}
+
 /// Выполняет точку модуля в отдельной задаче: паника в одной точке не сорвёт остановку остальных.
 async fn isolated<T, F>(point: F) -> Result<T, Panic>
 where
@@ -154,6 +205,8 @@ impl Instance {
             halt,
             instance_id,
             grpc,
+            http,
+            in_process,
         } = assembled;
         let handles = dependencies.iter().map(Dependencies::handles).collect();
         let info = Arc::new(InfoSource::new(
@@ -173,7 +226,10 @@ impl Instance {
             listener: None,
             grpc_listener: None,
             transcoding_listener: None,
+            extra_listeners: Vec::new(),
             grpc,
+            http,
+            in_process,
             instance_id,
         }
     }
@@ -196,6 +252,11 @@ impl Instance {
     /// Адрес gRPC-слушателя, если он запущен.
     pub fn grpc_address(&self) -> Option<SocketAddr> {
         self.grpc_listener.as_ref().map(Listener::address)
+    }
+
+    /// Адрес HTTP-поверхности интеграции, если её слушатель запущен.
+    pub fn surface_address(&self, what: &str) -> Option<SocketAddr> {
+        self.http.address(what)
     }
 
     /// Остановщик: требует остановки с пояснением, пока инстанс работает в другой задаче.
@@ -233,15 +294,37 @@ impl Instance {
             crate::rest_config::RestConfig::concurrent_requests_limit,
         );
         let grpc_config = self.config.grpc().cloned();
-        let grpc_router = match &grpc_config {
-            Some(grpc) => match self.start_grpc(grpc).await {
-                Ok(router) => Some(router),
-                Err(error) => return Err(self.failed(error).await),
-            },
-            None => None,
+        let mut surfaces = self.http.take();
+        if let Some(grpc) = &grpc_config
+            && let Some(surface) = surfaces.iter().find(|surface| surface.port == grpc.port())
+        {
+            let error = Error::Surface {
+                what: surface.what,
+                reason: format!(
+                    "the port {} is the gRPC listener port; choose another port",
+                    grpc.port()
+                ),
+            };
+            return Err(self.failed(error).await);
+        }
+        let grpc_router = match self.assemble_grpc(grpc_config.as_ref()).await {
+            Ok(router) => router,
+            Err(error) => return Err(self.failed(error).await),
         };
+        if let Some(grpc) = &grpc_config {
+            match Listener::bind(grpc.host(), grpc.port(), grpc_router.clone(), "gRPC").await {
+                Ok(listener) => self.grpc_listener = Some(listener),
+                Err(source) => {
+                    let error = Error::Bind {
+                        address: format!("{}:{}", grpc.host(), grpc.port()),
+                        source,
+                    };
+                    return Err(self.failed(error).await);
+                }
+            }
+        }
         let transcoding = grpc_config.as_ref().and_then(|grpc| grpc.transcoding());
-        let transcoder = match self.build_transcoder(transcoding, grpc_router.as_ref()) {
+        let transcoder = match self.build_transcoder(transcoding, &grpc_router) {
             Ok(transcoder) => transcoder,
             Err(error) => return Err(self.failed(error).await),
         };
@@ -269,6 +352,9 @@ impl Instance {
             _ => false,
         };
         if let Some(rest) = &rest {
+            if let Err(error) = host_mismatch(&surfaces, rest.host(), rest.port()) {
+                return Err(self.failed(error).await);
+            }
             let routes = Routes {
                 snapshot: self.snapshot_source(),
                 telemetry: Arc::clone(&self.telemetry),
@@ -310,9 +396,17 @@ impl Instance {
                     );
                 }
             }
+            let matched = take_address(&mut surfaces, rest.host(), rest.port());
+            let router = match merge_surfaces(router, &matched) {
+                Ok(router) => router,
+                Err(error) => return Err(self.failed(error).await),
+            };
             let router = crate::http::wrap(router, compression, concurrent_limit);
             match Listener::bind(rest.host(), rest.port(), router, "REST").await {
-                Ok(listener) => self.listener = Some(listener),
+                Ok(listener) => {
+                    self.http.set_addresses(&matched, listener.address());
+                    self.listener = Some(listener);
+                }
                 Err(source) => {
                     let error = Error::Bind {
                         address: format!("{}:{}", rest.host(), rest.port()),
@@ -327,13 +421,24 @@ impl Instance {
             let host = grpc_config
                 .as_ref()
                 .map_or("0.0.0.0", crate::grpc_config::GrpcConfig::host);
+            if let Err(error) = host_mismatch(&surfaces, host, port) {
+                return Err(self.failed(error).await);
+            }
             let mut router = axum::Router::new().fallback(fallback(transcoder));
             if let Some(documents) = &documents {
                 router = with_openapi(router, documents.clone());
             }
+            let matched = take_address(&mut surfaces, host, port);
+            let router = match merge_surfaces(router, &matched) {
+                Ok(router) => router,
+                Err(error) => return Err(self.failed(error).await),
+            };
             let router = crate::http::wrap(router, compression, concurrent_limit);
             match Listener::bind(host, port, router, "transcoding").await {
-                Ok(listener) => self.transcoding_listener = Some(listener),
+                Ok(listener) => {
+                    self.http.set_addresses(&matched, listener.address());
+                    self.transcoding_listener = Some(listener);
+                }
                 Err(source) => {
                     let error = Error::Bind {
                         address: format!("{host}:{port}"),
@@ -342,6 +447,12 @@ impl Instance {
                     return Err(self.failed(error).await);
                 }
             }
+        }
+        if let Err(error) = self
+            .start_extra_surfaces(surfaces, compression, concurrent_limit)
+            .await
+        {
+            return Err(self.failed(error).await);
         }
         let entries: Vec<(std::sync::Arc<dyn crate::runtime::Runtime>, &'static str)> = self
             .info
@@ -485,7 +596,7 @@ impl Instance {
     fn build_transcoder(
         &self,
         config: Option<TranscodingConfig>,
-        grpc: Option<&axum::Router>,
+        grpc: &axum::Router,
     ) -> Result<Option<Arc<Transcoder>>, Error> {
         let Some(config) = config else {
             return Ok(None);
@@ -494,13 +605,6 @@ impl Instance {
         if routes.is_empty() {
             return Ok(None);
         }
-        let Some(grpc) = grpc else {
-            return Err(Error::Rest {
-                source: Box::new(BuildError::new(
-                    "transcoding is configured, but the grpc section is absent",
-                )),
-            });
-        };
         let timeout = self
             .config
             .grpc()
@@ -528,11 +632,11 @@ impl Instance {
         error
     }
 
-    /// Поднимает gRPC-слушатель: привязывает инфраструктурные службы, ставит границу запроса и
-    /// открывает порт. Возвращает роутер — его же использует транскодинг без сети.
-    async fn start_grpc(
+    /// Собирает gRPC-роутер: привязывает инфраструктурные службы и ставит границу запроса.
+    /// Роутер используют слушатель, транскодинг и вызовы интеграций в процессе.
+    async fn assemble_grpc(
         &mut self,
-        config: &crate::grpc_config::GrpcConfig,
+        config: Option<&crate::grpc_config::GrpcConfig>,
     ) -> Result<axum::Router, Error> {
         let mut names: Vec<String> = self
             .grpc
@@ -576,19 +680,51 @@ impl Instance {
             telemetry: Arc::clone(&self.telemetry),
             service_name: self.info.service().name().to_owned(),
             instance_id: self.instance_id.clone(),
-            exposure: config.errors().exposure(),
-            debug_info: config.errors().debug_info(),
+            exposure: config.map_or_else(Default::default, |grpc| grpc.errors().exposure()),
+            debug_info: config.is_none_or(|grpc| grpc.errors().debug_info()),
             token: self.token.child_token(),
         };
         let router = grpc_server::router(self.grpc.take_routes(), state);
-        let listener = Listener::bind(config.host(), config.port(), router.clone(), "gRPC")
-            .await
-            .map_err(|source| Error::Bind {
-                address: format!("{}:{}", config.host(), config.port()),
-                source,
-            })?;
-        self.grpc_listener = Some(listener);
+        let _ = self.in_process.set(router.clone());
         Ok(router)
+    }
+
+    /// Поднимает отдельные слушатели поверхностей, не совпавших с REST и транскодингом.
+    async fn start_extra_surfaces(
+        &mut self,
+        surfaces: Vec<Surface>,
+        compression: u64,
+        concurrent_limit: u32,
+    ) -> Result<(), Error> {
+        let mut groups: BTreeMap<(String, u16), Vec<Surface>> = BTreeMap::new();
+        for surface in surfaces {
+            groups
+                .entry((surface.host.clone(), surface.port))
+                .or_default()
+                .push(surface);
+        }
+        for ((host, port), group) in groups {
+            let mut router = axum::Router::new();
+            router = match merge_surfaces(router, &group) {
+                Ok(router) => router,
+                Err(error) => return Err(error),
+            };
+            let router = crate::http::wrap(router, compression, concurrent_limit);
+            let what = group.first().map_or("integration", |surface| surface.what);
+            match Listener::bind(&host, port, router, what).await {
+                Ok(listener) => {
+                    self.http.set_addresses(&group, listener.address());
+                    self.extra_listeners.push(listener);
+                }
+                Err(source) => {
+                    return Err(Error::Bind {
+                        address: format!("{host}:{port}"),
+                        source,
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Следит за здоровьем модулей и сообщает подписчикам сведений об изменениях.
@@ -713,6 +849,9 @@ impl Instance {
             listener.shutdown().await;
         }
         if let Some(listener) = self.transcoding_listener.take() {
+            listener.shutdown().await;
+        }
+        for listener in std::mem::take(&mut self.extra_listeners) {
             listener.shutdown().await;
         }
     }

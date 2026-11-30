@@ -11,6 +11,7 @@ mod call_context;
 mod compression;
 pub mod contracts;
 mod error;
+mod in_process;
 mod internal;
 mod method;
 mod openapi;
@@ -24,6 +25,7 @@ pub use call_context::{
 };
 pub use compression::{CompressionMode, CompressionSettings, above_threshold};
 pub use error::{Details, Error, Exposure, Locale, decorate, details};
+pub use in_process::{AlreadySet, InProcess, InProcessError};
 pub use internal::InternalCall;
 pub use method::{CallKind, GrpcService, Method};
 pub use openapi::OpenApiDocument;

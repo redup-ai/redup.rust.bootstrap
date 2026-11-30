@@ -72,6 +72,13 @@ pub enum Error {
         /// Причина.
         source: ModuleError,
     },
+    /// HTTP-поверхность интеграции не собралась: маршруты, порт или имя.
+    Surface {
+        /// Имя поверхности.
+        what: &'static str,
+        /// Причина.
+        reason: String,
+    },
     /// Телеметрию не удалось завести.
     Telemetry {
         /// Что не удалось: `register the platform metrics`, `start the trace export`.
@@ -116,6 +123,9 @@ impl fmt::Display for Error {
             }
             Self::Grpc { source } => write!(f, "the gRPC server failed to start: {source}"),
             Self::Rest { source } => write!(f, "the REST surface failed to start: {source}"),
+            Self::Surface { what, reason } => {
+                write!(f, "the HTTP surface '{what}' failed to start: {reason}")
+            }
             Self::Telemetry { action, source } => {
                 write!(f, "telemetry failed to {action}: {source}")
             }

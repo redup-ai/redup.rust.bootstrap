@@ -21,6 +21,10 @@ pub enum ParamKind {
     Float,
     /// Число двойной точности.
     Double,
+    /// Идентификатор: строка в записи UUID.
+    Guid,
+    /// Отпечаток: 128-битное значение в шестнадцатеричной записи.
+    Hash128,
     /// Перечисление: полное имя типа proto.
     Enum(&'static str),
     /// Сообщение: полное имя типа proto; так описывается неразложимый запрос.
@@ -51,6 +55,26 @@ pub enum Idempotency {
     Idempotent,
 }
 
+/// Разметка поля модели, влияющая на запись JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FieldFormatKind {
+    /// Поле `[guid]`: строка в записи UUID.
+    Guid,
+    /// Поле `[hash128]`: шестнадцатеричная запись отпечатка.
+    Hash128,
+}
+
+/// Поле модели с разметкой `[guid]` или `[hash128]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FieldFormat {
+    /// Полное имя типа proto, начинающееся с точки.
+    pub message: &'static str,
+    /// Имя поля в proto.
+    pub field: &'static str,
+    /// Разметка поля.
+    pub format: FieldFormatKind,
+}
+
 /// Инструмент MCP, объявленный маркером `[mcp]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Tool {
@@ -62,8 +86,12 @@ pub struct Tool {
     pub method: &'static str,
     /// Полное имя типа запроса proto.
     pub request: &'static str,
+    /// Полное имя типа ответа proto.
+    pub response: &'static str,
     /// Параметры: поля запроса, если запрос раскладывается на простые поля.
     pub params: &'static [ToolParam],
+    /// Запрос раскладывается на простые поля; иначе единственный параметр `request`.
+    pub flattened: bool,
     /// Уровень идемпотентности метода.
     pub idempotency: Idempotency,
 }

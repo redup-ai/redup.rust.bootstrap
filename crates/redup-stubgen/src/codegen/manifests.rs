@@ -18,10 +18,11 @@ pub(crate) fn render(package: &PackageDecl<'_>) -> String {
                 .any(|method| method.tool.is_some() || !method.auth.is_empty())
         })
         .collect();
+    let formats = formats(package);
     let mut text = String::new();
-    text.push_str("// Манифесты методов: аутентификация и инструменты MCP.\n");
+    text.push_str("// Манифесты методов: аутентификация, инструменты MCP и разметка моделей.\n");
     text.push_str("// Файл создан сборкой из proto-файлов; правки будут потеряны.\n\n");
-    if services.is_empty() {
+    if services.is_empty() && formats.is_empty() {
         return text;
     }
     text.push_str("/// Манифесты служб пакета.\npub mod manifests {\n");
@@ -36,8 +37,57 @@ pub(crate) fn render(package: &PackageDecl<'_>) -> String {
         render_tools(&mut text, service);
         text.push_str("    }\n\n");
     }
+    render_formats(&mut text, &formats);
     text.push_str("}\n");
     text
+}
+
+/// Поле модели с разметкой `[guid]` или `[hash128]`.
+struct FormatDecl<'a> {
+    message: &'a str,
+    field: &'a str,
+    kind: &'static str,
+}
+
+/// Поля всех сообщений пакета с разметкой `[guid]` и `[hash128]`.
+fn formats<'a>(package: &'a PackageDecl<'a>) -> Vec<FormatDecl<'a>> {
+    let mut formats = Vec::new();
+    for message in &package.messages {
+        for field in &message.fields {
+            let kind = if field.guid {
+                Some("Guid")
+            } else if field.hash.is_some() {
+                Some("Hash128")
+            } else {
+                None
+            };
+            let Some(kind) = kind else {
+                continue;
+            };
+            formats.push(FormatDecl {
+                message: &message.proto_name,
+                field: field.proto.name(),
+                kind,
+            });
+        }
+    }
+    formats
+}
+
+/// Разметка моделей, влияющая на запись JSON.
+fn render_formats(text: &mut String, formats: &[FormatDecl<'_>]) {
+    text.push_str("    /// Поля моделей с разметкой `[guid]` и `[hash128]`.\n");
+    text.push_str("    pub const FIELD_FORMATS: &[::redup_stubgen_runtime::FieldFormat] = &[\n");
+    for format in formats {
+        let _ = writeln!(
+            text,
+            "        ::redup_stubgen_runtime::FieldFormat {{\n            message: {},\n            field: {},\n            format: ::redup_stubgen_runtime::FieldFormatKind::{},\n        }},",
+            literal(format.message),
+            literal(format.field),
+            format.kind
+        );
+    }
+    text.push_str("    ];\n");
 }
 
 /// Маркеры аутентификации методов службы.
@@ -72,11 +122,12 @@ fn render_tools(text: &mut String, service: &ServiceDecl<'_>) {
         };
         let _ = writeln!(
             text,
-            "            ::redup_stubgen_runtime::Tool {{\n                name: {},\n                description: {},\n                method: {},\n                request: {},",
+            "            ::redup_stubgen_runtime::Tool {{\n                name: {},\n                description: {},\n                method: {},\n                request: {},\n                response: {},",
             literal(&tool.name),
             literal(&tool.description),
             literal(&method.path),
-            literal(&tool.request)
+            literal(&tool.request),
+            literal(method.proto.output_type())
         );
         let has_params = !tool.params.is_empty() || !tool.flattened;
         if has_params {
@@ -106,13 +157,14 @@ fn render_tools(text: &mut String, service: &ServiceDecl<'_>) {
         if has_params {
             let _ = writeln!(
                 text,
-                "                ],\n                idempotency: ::redup_stubgen_runtime::Idempotency::{},\n            }},",
+                "                ],\n                flattened: {},\n                idempotency: ::redup_stubgen_runtime::Idempotency::{},\n            }},",
+                tool.flattened,
                 tool.idempotency.name()
             );
         } else {
             let _ = writeln!(
                 text,
-                "                idempotency: ::redup_stubgen_runtime::Idempotency::{},\n            }},",
+                "                flattened: true,\n                idempotency: ::redup_stubgen_runtime::Idempotency::{},\n            }},",
                 tool.idempotency.name()
             );
         }
@@ -132,6 +184,8 @@ fn param_kind(kind: &ParamType) -> String {
         ParamType::Uint64 => "::redup_stubgen_runtime::ParamKind::Uint64".to_owned(),
         ParamType::Float => "::redup_stubgen_runtime::ParamKind::Float".to_owned(),
         ParamType::Double => "::redup_stubgen_runtime::ParamKind::Double".to_owned(),
+        ParamType::Guid => "::redup_stubgen_runtime::ParamKind::Guid".to_owned(),
+        ParamType::Hash128 => "::redup_stubgen_runtime::ParamKind::Hash128".to_owned(),
         ParamType::Enum(name) => {
             format!(
                 "::redup_stubgen_runtime::ParamKind::Enum({})",

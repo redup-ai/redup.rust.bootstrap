@@ -2,8 +2,12 @@
 
 mod compression;
 mod limit;
+mod surface;
 
 use axum::Router;
+
+pub use surface::{Http, HttpError};
+pub(crate) use surface::{HttpSurfaces, Surface};
 
 /// Оборачивает роутер HTTP-поверхности сжатием и пределом.
 pub(crate) fn wrap(router: Router, compression_threshold: u64, concurrent_limit: u32) -> Router {

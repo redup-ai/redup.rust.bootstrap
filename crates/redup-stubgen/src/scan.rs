@@ -122,6 +122,10 @@ pub(crate) enum ParamType {
     Float,
     /// Число двойной точности.
     Double,
+    /// Идентификатор: строка в записи UUID.
+    Guid,
+    /// Отпечаток: 128-битное значение в шестнадцатеричной записи.
+    Hash128,
     /// Перечисление: полное имя типа proto.
     Enum(String),
     /// Известный тип: полное имя типа proto.
@@ -728,8 +732,10 @@ fn flatten(request: &str, message: Option<&MessageDecl<'_>>) -> (Vec<ParamDecl>,
         let Some((kind, repeated)) = simple_type(field.proto) else {
             return (Vec::new(), false, description);
         };
-        let kind = if field.guid || field.hash.is_some() {
-            ParamType::String
+        let kind = if field.guid {
+            ParamType::Guid
+        } else if field.hash.is_some() {
+            ParamType::Hash128
         } else {
             kind
         };

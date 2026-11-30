@@ -7,6 +7,7 @@
 use std::process::ExitCode;
 
 use redup_bootstrap::{Builder, Error, Service};
+use redup_bootstrap_mcp::{McpCatalog, McpModule};
 use redup_config::Source;
 
 use trial::api::Api;
@@ -29,8 +30,10 @@ async fn main() -> ExitCode {
 
 async fn assemble(source: &Source, service: &Service) -> Result<redup_bootstrap::Instance, Error> {
     let mut builder = Builder::new(source, service.clone())?;
+    let mcp = McpCatalog::new();
     let storage = builder.add::<Storage>(()).await?;
     builder.add::<Worker>(storage).await?;
-    builder.add::<Api>(()).await?;
+    builder.add::<Api>(mcp.clone()).await?;
+    builder.optional::<McpModule>(mcp).await?;
     Ok(builder.build())
 }

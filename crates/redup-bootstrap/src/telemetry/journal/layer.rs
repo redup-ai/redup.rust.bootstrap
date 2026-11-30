@@ -24,6 +24,29 @@ use super::span_context::SpanContext;
 use super::state::level_code;
 use crate::telemetry::level::Level;
 
+/// Служебные цели журнала: транспорт и его библиотеки.
+const NOISY: [&str; 9] = [
+    "h2",
+    "hyper",
+    "hyper_util",
+    "mio",
+    "opentelemetry",
+    "rmcp",
+    "rustls",
+    "tonic",
+    "tower",
+];
+
+/// Цель относится к транспорту или служебной библиотеке.
+fn is_noisy(target: &str) -> bool {
+    NOISY.iter().any(|prefix| {
+        target == *prefix
+            || target
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with("::"))
+    })
+}
+
 impl<S> Layer<S> for Journal
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
@@ -31,6 +54,10 @@ where
     fn enabled(&self, metadata: &Metadata<'_>, _context: Context<'_, S>) -> bool {
         let threshold = self.state.level_code();
         if threshold >= level_code(Level::Off) {
+            return false;
+        }
+        // Транспорт и его библиотеки на подробных уровнях не засоряют журнал службы.
+        if is_noisy(metadata.target()) && *metadata.level() > TracingLevel::WARN {
             return false;
         }
         if threshold <= level_code(Level::Error) {
@@ -127,5 +154,19 @@ fn level_of(level: &TracingLevel) -> Level {
         TracingLevel::INFO => Level::Info,
         TracingLevel::WARN => Level::Warn,
         TracingLevel::ERROR => Level::Error,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_noisy;
+
+    #[test]
+    fn transport_targets_are_noisy() {
+        assert!(is_noisy("rmcp"));
+        assert!(is_noisy("rmcp::transport"));
+        assert!(is_noisy("h2::frame"));
+        assert!(!is_noisy("trial::api"));
+        assert!(!is_noisy("rmcpx"));
     }
 }

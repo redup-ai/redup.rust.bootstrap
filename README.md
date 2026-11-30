@@ -8,11 +8,12 @@
 
 ## Состояние
 
-Реализован этап 9 — командная строка; версия `0.3.0` ещё не выпущена. Опубликована платформа `0.2.0`.
-Реализованы крейты
+Реализованы этапы 9 и первая часть этапа 10 — шлюз MCP; версия `0.3.0` ещё не выпущена.
+Опубликована платформа `0.2.0`. Реализованы крейты
 `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`, `redup-stubgen`,
 `redup-stubgen-runtime`, `redup-cliar`, `redup-cliar-mcp`, `redup-bootstrap-grpc`,
-`redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap` и `redup-bootstrap-cli`.
+`redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap-mcp`, `redup-bootstrap`
+и `redup-bootstrap-cli`.
 Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
 нагрузку, страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`.
 Транспорт даёт gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки, фабрику
@@ -50,6 +51,7 @@
 | [redup-stubgen](crates/redup-stubgen/README.md) | Кодогенерация контрактов из proto: маркеры, манифесты, дескрипторы |
 | [redup-stubgen-runtime](crates/redup-stubgen-runtime/README.md) | Типы сгенерированного кода: идентификаторы, отпечатки, маски, манифесты |
 | [redup-bootstrap](crates/redup-bootstrap/README.md) | Инстанс службы: модули, жизненный цикл, пробы |
+| [redup-bootstrap-mcp](crates/redup-bootstrap-mcp/README.md) | Шлюз MCP: инструменты из методов gRPC, группы, безопасные ошибки, метрики |
 
 Документация написана на русском языке, сообщения журнала и ошибок — на английском.
 

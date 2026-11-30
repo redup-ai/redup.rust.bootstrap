@@ -7,7 +7,9 @@ import "google/api/annotations.proto";
 // Служба эталонной службы: одиночный вызов, поток ответов и две ошибки.
 service Trial {
   // Вернуть то же сообщение; задержка и ошибки задаются полями.
+  // [mcp:echo] Echo a message; delay and error flags are fields.
   rpc UniCalling(TrialMessage) returns (TrialMessage) {
+    option idempotency_level = NO_SIDE_EFFECTS;
     option (google.api.http) = {
       post: "/v1/trial/uni"
       body: "*"
@@ -22,6 +24,7 @@ service Trial {
   // Поток чисел от `from` до `from + count - 1`.
   rpc CountDown(CountDownRequest) returns (stream TrialMessage);
   // Вернуть ошибку: публичную или внутреннюю, по полю сообщения.
+  // [mcp:fail] Return a public or internal error by the message field.
   rpc Fail(TrialMessage) returns (TrialMessage) {
     option (google.api.http) = {
       post: "/v1/trial/fail"
@@ -29,7 +32,35 @@ service Trial {
     };
   }
   // Вызвать службу по адресу и вернуть её ответ или её ошибку.
+  // [mcp:proxy] Call a neighbour and return its answer or its error.
   rpc Proxy(ProxyRequest) returns (TrialMessage);
+  // Нормализовать отпечаток: короткая запись превращается в 32 шестнадцатеричные цифры.
+  // [mcp:probe_hash] Normalize a 128-bit hash.
+  rpc ProbeHash(ProbeHashRequest) returns (ProbeHashReply) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {
+      post: "/v1/trial/probe/hash"
+      body: "*"
+    };
+  }
+  // Вернуть идентификатор в записи UUID.
+  // [mcp:probe_id] Normalize a UUID.
+  rpc ProbeId(ProbeIdRequest) returns (ProbeIdReply) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {
+      post: "/v1/trial/probe/id"
+      body: "*"
+    };
+  }
+  // Вернуть текстовое описание модели с отпечатками.
+  // [mcp:echo_blob] Echo a model with 128-bit hash fields as text.
+  rpc EchoBlob(EchoBlobRequest) returns (EchoBlobReply) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {
+      post: "/v1/trial/echo/blob"
+      body: "*"
+    };
+  }
 }
 
 // Сообщение эталонной службы.
@@ -74,4 +105,57 @@ message CountDownRequest {
   uint32 from = 1;
   // Сколько чисел вернуть.
   uint32 count = 2;
+}
+
+// Запрос нормализации отпечатка.
+message ProbeHashRequest {
+  // Отпечаток: короткая запись и префикс `0x` допускаются.
+  // [hash128]
+  string value = 1;
+}
+
+// Ответ нормализации отпечатка: 32 шестнадцатеричные цифры.
+message ProbeHashReply {
+  // Нормализованный отпечаток.
+  string value = 1;
+}
+
+// Запрос нормализации идентификатора.
+message ProbeIdRequest {
+  // Идентификатор в записи UUID.
+  // [guid]
+  string value = 1;
+}
+
+// Ответ нормализации идентификатора.
+message ProbeIdReply {
+  // Идентификатор в записи UUID.
+  string value = 1;
+}
+
+// Модель с отпечатками в строковой и байтовой записи.
+message EchoBlobRequest {
+  // Модель.
+  Blob blob = 1;
+}
+
+// Модель с отпечатками.
+message Blob {
+  // Отпечаток в байтовой записи.
+  // [hash128]
+  bytes hash = 1;
+  // Необязательный отпечаток.
+  // [hash128]
+  optional bytes parent = 2;
+  // Список отпечатков в строковой записи.
+  // [hash128]
+  repeated string parts = 3;
+  // Размер.
+  int64 size = 4;
+}
+
+// Ответ описания модели.
+message EchoBlobReply {
+  // Текстовое описание.
+  string text = 1;
 }

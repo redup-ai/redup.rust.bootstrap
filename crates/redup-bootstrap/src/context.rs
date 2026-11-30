@@ -2,21 +2,27 @@
 
 use redup_abstractions::Health;
 use redup_bootstrap_client::ClientFactory;
-use redup_bootstrap_grpc::{Binder, Grpc};
+use redup_bootstrap_grpc::{Binder, Grpc, InProcess};
 use tokio_util::sync::CancellationToken;
 
 use crate::apoptosis::Apoptosis;
 use crate::dependency::{Dependencies, DependencyBuilder};
+use crate::http::{Http, HttpSurfaces};
 use crate::stopper::Stopper;
 use crate::telemetry::Telemetry;
 use crate::telemetry::load::Load;
 use crate::telemetry::metrics::Meter;
+use crate::telemetry::service::Service;
 
-/// То, чем инстанс делится с модулями: телеметрия, привязка gRPC и фабрика клиентов.
+/// То, чем инстанс делится с модулями: телеметрия, привязка gRPC, фабрика клиентов,
+/// HTTP-поверхности и вызов в процессе.
 pub(crate) struct Platform<'a> {
     pub(crate) telemetry: &'a Telemetry,
     pub(crate) grpc: &'a Binder,
     pub(crate) clients: &'a ClientFactory,
+    pub(crate) http: &'a HttpSurfaces,
+    pub(crate) in_process: &'a InProcess,
+    pub(crate) service: &'a Service,
 }
 
 /// То, что модуль получает от инстанса при создании. Действует, пока выполняется точка создания.
@@ -109,5 +115,20 @@ impl<'a> Context<'a> {
     /// Учёт нагрузки: время фоновой работы модуля попадает в `worker_load`.
     pub fn load(&self) -> Load {
         self.platform.telemetry.load()
+    }
+
+    /// HTTP-поверхности интеграции: модуль заявляет свой роутер на порт.
+    pub fn http(&self) -> Http {
+        Http::new(self.platform.http.clone())
+    }
+
+    /// Вызов gRPC-метода в процессе: тот же роутер, что у слушателя, без сети.
+    pub fn in_process(&self) -> InProcess {
+        self.platform.in_process.clone()
+    }
+
+    /// Служба инстанса: имя и версия для сведений и MCP-сервера.
+    pub fn service(&self) -> &Service {
+        self.platform.service
     }
 }

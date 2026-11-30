@@ -25,6 +25,7 @@ redup-config = { path = "crates/redup-config", version = "0.2.0" }
 redup-bootstrap = { path = "crates/redup-bootstrap", version = "0.2.0" }
 redup-bootstrap-grpc = { path = "crates/redup-bootstrap-grpc", version = "0.2.0" }
 redup-bootstrap-rest = { path = "crates/redup-bootstrap-rest", version = "0.2.0" }
+redup-bootstrap-mcp = { path = "crates/redup-bootstrap-mcp", version = "0.2.0" }
 redup-bootstrap-client = { path = "crates/redup-bootstrap-client", version = "0.2.0" }
 redup-config-derive = { path = "crates/redup-config-derive", version = "0.2.0" }
 redup-primitives = { path = "crates/redup-primitives", version = "0.2.0" }
