@@ -150,6 +150,13 @@ fn bytes_mode_uses_the_shared_buffer_type() {
 }
 
 #[test]
+fn google_api_annotations_are_found_in_the_bundled_includes() {
+    let (out, result) = generate("annotations.proto");
+    result.expect("the contract is generated");
+    assert!(out.path().join("contracts.rs").exists());
+}
+
+#[test]
 fn json_projection_is_written() {
     let out = tempfile::tempdir().expect("the temporary directory");
     let result = config(out.path(), "markers.proto").json(true).generate();

@@ -11,6 +11,12 @@ use prost_types::FileDescriptorSet;
 use crate::config::Config;
 use crate::error::Error;
 
+/// Каталог встроенных proto-файлов помощника: стандартные `google/api` для HTTP-аннотаций.
+///
+/// Путь запоминается при сборке самого помощника. Каталог есть и у пакета из реестра: Cargo
+/// распаковывает исходники рядом и не удаляет их до конца сборки службы.
+const BUNDLED_PROTO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/proto");
+
 /// Результат работы генератора tonic.
 pub(crate) struct Generated {
     /// Набор дескрипторов с комментариями.
@@ -27,6 +33,8 @@ pub(crate) fn compile(config: &Config) -> Result<Generated, Error> {
     let descriptor = out_dir.join(&config.descriptor_name);
     let files = config.files_absolute()?;
     let mut includes = config.includes_absolute()?;
+    // Стандартные `google/api` идут последними: одноимённый файл из каталога службы важнее.
+    includes.push(Path::new(BUNDLED_PROTO).to_path_buf());
     let protoc = protoc_bin_vendored::protoc_bin_path()
         .map_err(|error| Error::with_source("the vendored protoc is not found", error))?;
     let protoc_include = protoc_bin_vendored::include_path()

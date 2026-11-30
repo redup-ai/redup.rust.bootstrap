@@ -9,6 +9,7 @@
 mod builder;
 mod custom_probe;
 mod dependencies;
+mod grpc_probe;
 mod init;
 mod runner;
 mod spec;
@@ -19,5 +20,6 @@ mod watch_settings;
 pub use builder::DependencyBuilder;
 pub use custom_probe::CustomProbe;
 pub(crate) use dependencies::{Dependencies, DependencyHandle};
+pub use grpc_probe::grpc_probe;
 pub use init::Init;
 pub(crate) use watch_settings::WatchSettings;

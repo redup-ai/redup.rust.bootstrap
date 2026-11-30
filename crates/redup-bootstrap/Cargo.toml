@@ -49,7 +49,7 @@ serde_json = { workspace = true }
 http-body-util = { workspace = true }
 tempfile = { workspace = true }
 tokio-util = { workspace = true }
-tokio-stream = { workspace = true }
+tokio-stream = { workspace = true, features = ["net"] }
 tower = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "test-util"] }
 # Тесты экспорта: приёмник OTLP на локальном сокете.

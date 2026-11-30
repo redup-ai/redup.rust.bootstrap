@@ -10,3 +10,18 @@
 let mut health = ctx.clients().health(&address)?;
 let status = health.check(&CallContext::root(), "").await?;
 ```
+
+Сгенерированный контракт подключается той же фабрикой: она даёт канал, сжатие запросов по
+размеру сообщения и порогу, крайний срок, заголовки, трассировку и учёт нагрузки.
+
+```rust
+let mut storage = ctx.clients().generated(&address, |channel| {
+    BlobStorageServiceClient::new(channel)
+})?;
+let request = Request::new(blob);
+let response = storage
+    .unary("AddBlob", &context, request, |mut client, request| async move {
+        client.add_blob(request).await
+    })
+    .await?;
+```

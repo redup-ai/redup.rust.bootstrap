@@ -118,7 +118,7 @@ pub use crate::bootstrap_config::BootstrapConfig;
 pub use crate::builder::Builder;
 pub use crate::context::Context;
 pub use crate::control_config::ControlConfig;
-pub use crate::dependency::{CustomProbe, DependencyBuilder, Init};
+pub use crate::dependency::{CustomProbe, DependencyBuilder, Init, grpc_probe};
 pub use crate::error::{Error, ModuleError};
 pub use crate::grpc_config::{ErrorConfig, GrpcConfig};
 pub use crate::instance::{Instance, State};

@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package stubgen.annotations.v1;
+
+import "google/api/annotations.proto";
+
+// Служба с HTTP-аннотацией: проверяет встроенные proto-файлы `google/api`.
+service AnnotatedService {
+  // Чтение значения.
+  rpc Get(GetRequest) returns (GetResponse) {
+    option (google.api.http) = {
+      get: "/v1/values/{id}"
+    };
+  }
+}
+
+// Запрос чтения.
+message GetRequest {
+  // Идентификатор значения.
+  string id = 1;
+}
+
+// Ответ чтения.
+message GetResponse {
+  // Значение.
+  string value = 1;
+}
