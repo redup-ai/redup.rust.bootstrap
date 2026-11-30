@@ -8,7 +8,7 @@
 
 ## Состояние
 
-Опубликована платформа `0.1.1`; REST и транскодинг готовы к версии `0.2.0`, следующая работа — CLI. Реализованы крейты
+Опубликована платформа `0.2.0`; следующая работа — CLI. Реализованы крейты
 `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`, `redup-stubgen`,
 `redup-stubgen-runtime`, `redup-bootstrap-grpc`, `redup-bootstrap-client`, `redup-bootstrap-rest`
 и `redup-bootstrap`. Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
