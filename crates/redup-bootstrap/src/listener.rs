@@ -5,6 +5,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use axum::Router;
+use axum::serve::{Listener as _, ListenerExt as _};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -48,6 +49,13 @@ impl Listener {
     ) -> Result<Self, io::Error> {
         let address = resolve(host, port).await?;
         let listener = tokio::net::TcpListener::bind(address).await?;
+        // HTTP/2 сам группирует сообщения в кадры; задержка Нейгла только добавляет задержку
+        // малым ответам (до 40 мс на паре «ответ — подтверждение»).
+        let listener = listener.tap_io(|stream| {
+            if let Err(error) = stream.set_nodelay(true) {
+                tracing::debug!(%error, "cannot enable TCP_NODELAY on an accepted connection");
+            }
+        });
         let address = listener.local_addr()?;
         let shutdown = CancellationToken::new();
         let stopped = shutdown.clone();

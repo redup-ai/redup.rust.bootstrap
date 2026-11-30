@@ -149,6 +149,9 @@ impl ClientFactory {
         let config = &self.calls.settings.channel;
         let mut endpoint = Endpoint::from_shared(address.uri())
             .map_err(|error| ClientError::from(Status::invalid_argument(error.to_string())))?;
+        // HTTP/2 сам группирует сообщения в кадры; задержка Нейгла только добавляет задержку
+        // малым запросам и ответам (до 40 мс на паре «запрос — подтверждение»).
+        endpoint = endpoint.tcp_nodelay(true);
         if let Some(timeout) = config.connect_timeout() {
             endpoint = endpoint.connect_timeout(timeout);
         }
