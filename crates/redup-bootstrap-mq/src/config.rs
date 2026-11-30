@@ -188,6 +188,7 @@ impl MqConfig {
     }
 
     /// Настройки из разобранных частей: стенд службы и тестовая инфраструктура.
+    #[cfg(feature = "testing")]
     pub(crate) fn from_parts(
         tls: bool,
         host: String,
