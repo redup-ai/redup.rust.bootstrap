@@ -28,6 +28,7 @@ redup-bootstrap-rest = { path = "crates/redup-bootstrap-rest", version = "0.2.0"
 redup-bootstrap-mcp = { path = "crates/redup-bootstrap-mcp", version = "0.2.0" }
 redup-bootstrap-auth = { path = "crates/redup-bootstrap-auth", version = "0.2.0" }
 redup-bootstrap-sql = { path = "crates/redup-bootstrap-sql", version = "0.2.0" }
+redup-bootstrap-mq = { path = "crates/redup-bootstrap-mq", version = "0.2.0" }
 redup-bootstrap-client = { path = "crates/redup-bootstrap-client", version = "0.2.0" }
 redup-config-derive = { path = "crates/redup-config-derive", version = "0.2.0" }
 redup-primitives = { path = "crates/redup-primitives", version = "0.2.0" }
@@ -73,6 +74,8 @@ bytes = "1"
 # Обёртки тел и будущих значений без `unsafe`.
 pin-project-lite = "0.2"
 futures-core = "0.3"
+# Поток доставок консьюмера и ожидание его очередного элемента.
+futures-util = "0.3"
 # Кодогенерация gRPC из proto-файлов для `build.rs`.
 tonic-prost-build = "0.14.9"
 prost-build = "0.14.6"
@@ -112,6 +115,10 @@ base64 = "0.23"
 # PostgreSQL: пул соединений и нумерованные миграции схемы. Возможность `migrate` даёт реестр
 # применённых миграций, `postgres` — драйвер, `tls-rustls-ring` — шифрование без системных библиотек.
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "tls-rustls-ring", "migrate"] }
+# RabbitMQ: клиент AMQP 0-9-1 на Tokio, шифрование через rustls. Восстановление соединения,
+# топологии, каналов и подписок клиент выполняет сам; поверх него остаются топология кодом,
+# исходы доставки, повторы и дренаж.
+lapin = { version = "4.13", default-features = false, features = ["tokio", "rustls"] }
 # Тестовый издатель Auth: ключ подписи создаётся при запуске, в репозитории его нет.
 rand = "0.10"
 rsa = "0.10"

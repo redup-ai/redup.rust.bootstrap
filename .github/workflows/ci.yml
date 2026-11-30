@@ -86,8 +86,23 @@ jobs:
           --health-interval 1s
           --health-timeout 5s
           --health-retries 60
+      rabbitmq:
+        image: rabbitmq:4-management-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: rabbitmq
+          RABBITMQ_DEFAULT_PASS: password
+        ports:
+          - 5672:5672
+          - 15672:15672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 60
     env:
       REDUP_SQL_TEST_URL: postgres://postgres:password@127.0.0.1:5432/postgres
+      REDUP_MQ_TEST_URL: amqp://rabbitmq:password@127.0.0.1:5672/%2f
+      REDUP_MQ_TEST_MANAGEMENT_URL: http://127.0.0.1:15672
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master

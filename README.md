@@ -1,5 +1,4 @@
 # redup.rust.bootstrap
-
 Платформа для микросервисов и утилит на Rust: типизированная конфигурация, контракты gRPC из proto,
 запуск и жизненный цикл службы, наблюдаемость, командная строка.
 
@@ -8,12 +7,12 @@
 
 ## Состояние
 
-Реализованы этапы 9 и части этапа 10 — шлюз MCP, аутентификация и PostgreSQL; версия `0.3.0` ещё
+Реализованы этапы 9 и части этапа 10 — шлюз MCP, аутентификация, PostgreSQL и RabbitMQ; версия `0.3.0` ещё
 не выпущена. Опубликована платформа `0.2.0`. Реализованы крейты
 `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`, `redup-stubgen`,
 `redup-stubgen-runtime`, `redup-cliar`, `redup-cliar-mcp`, `redup-bootstrap-grpc`,
 `redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap-auth`, `redup-bootstrap-mcp`,
-`redup-bootstrap-sql`, `redup-bootstrap` и `redup-bootstrap-cli`.
+`redup-bootstrap-sql`, `redup-bootstrap-mq`, `redup-bootstrap` и `redup-bootstrap-cli`.
 Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
 нагрузку, страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`.
 Транспорт даёт gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки, фабрику
@@ -54,6 +53,7 @@
 | [redup-bootstrap-auth](crates/redup-bootstrap-auth/README.md) | JWT/OIDC: поверхности, режимы, кэш ключей, принципал, step-up |
 | [redup-bootstrap-mcp](crates/redup-bootstrap-mcp/README.md) | Шлюз MCP: инструменты из методов gRPC, группы, безопасные ошибки, метрики |
 | [redup-bootstrap-sql](crates/redup-bootstrap-sql/README.md) | PostgreSQL: пул, зависимость, нумерованные миграции под advisory-локом, метрики |
+| [redup-bootstrap-mq](crates/redup-bootstrap-mq/README.md) | RabbitMQ: топология, исходы доставки, подтверждения, восстановление, дренаж |
 
 Документация написана на русском языке, сообщения журнала и ошибок — на английском.
 

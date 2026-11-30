@@ -18,11 +18,13 @@ confidence-threshold = 0.8
 # `ISC` — ring, rustls-webpki, untrusted и simple_asn1: криптография JWT и HTTPS-клиент
 # discovery/JWKS издателя;
 # `CDLA-Permissive-2.0` — webpki-roots, корневые сертификаты того же клиента.
+# `BSD-2-Clause` — lapin, amq-protocol и tcp-stream: клиент AMQP и его транспорт для RabbitMQ.
 allow = [
     "MIT",
     "Unicode-3.0",
     "Zlib",
     "BSD-3-Clause",
+    "BSD-2-Clause",
     "Apache-2.0",
     "ISC",
     "CDLA-Permissive-2.0",
