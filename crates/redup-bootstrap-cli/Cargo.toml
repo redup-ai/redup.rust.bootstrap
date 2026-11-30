@@ -8,6 +8,29 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[dependencies]
+redup-cliar = { workspace = true }
+redup-cliar-mcp = { workspace = true }
+redup-bootstrap-client = { workspace = true }
+redup-bootstrap-grpc = { workspace = true }
+redup-primitives = { workspace = true }
+clap = { workspace = true }
+crossterm = { workspace = true }
+futures-util = "0.3"
+prost = { workspace = true }
+prost-reflect = { workspace = true }
+prost-types = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true, features = ["formatting", "macros"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "net"] }
+tokio-stream = { workspace = true }
+tonic = { workspace = true }
+tonic-reflection = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
 [lints]
 workspace = true
 

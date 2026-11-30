@@ -46,6 +46,21 @@ impl HealthClient {
         context: &CallContext,
         service: impl Into<String>,
     ) -> Result<HealthCheckResponse, ClientError> {
+        Ok(self.check_response(context, service).await?.into_inner())
+    }
+
+    /// Состояние службы вместе с метаданными ответа.
+    ///
+    /// Метаданные включают заголовки и трейлеры: транспорт склеивает их в один набор.
+    ///
+    /// # Ошибки
+    ///
+    /// Неизвестное имя — `NOT_FOUND`; сосед недоступен — `UNAVAILABLE`.
+    pub async fn check_response(
+        &mut self,
+        context: &CallContext,
+        service: impl Into<String>,
+    ) -> Result<tonic::Response<HealthCheckResponse>, ClientError> {
         let calls = self.calls.clone();
         let message = HealthCheckRequest {
             service: service.into(),
@@ -53,10 +68,9 @@ impl HealthClient {
         let size = message.encoded_len();
         let (request, timeout, trace) = calls.prepare(Request::new(message), context, false);
         let inner = pick(&mut self.plain, &mut self.compressed, &self.settings, size);
-        let response = calls
+        calls
             .unary(CHECK, context, timeout, trace, inner.check(request))
-            .await?;
-        Ok(response.into_inner())
+            .await
     }
 
     /// Наблюдение за состоянием службы `service`: первое сообщение — текущее состояние.

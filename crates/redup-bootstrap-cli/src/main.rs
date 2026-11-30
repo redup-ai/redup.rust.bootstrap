@@ -1,3 +1,11 @@
 //! Утилита bt: диагностика и управление службами.
 
-fn main() {}
+mod app;
+mod commands;
+mod common;
+
+#[tokio::main]
+async fn main() {
+    let code = app::run().await;
+    std::process::exit(code.code());
+}

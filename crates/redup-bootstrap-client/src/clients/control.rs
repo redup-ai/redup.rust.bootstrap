@@ -11,8 +11,9 @@ use crate::factory::{Calls, Settings};
 use crate::stream::GuardedStream;
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::control_client::ControlClient as Generated;
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::{
-    ChangeGlobalLoggingCommand, ConsumeLogsParams, HaltCommand, LogLevel, LogMessage,
-    MemoryDiagnosticsRequest, MemoryInfo,
+    ChangeGlobalLoggingCommand, ConsumeLogsParams, DumpFilter, DumpedRequest, HaltCommand,
+    LogLevel, LogMessage, MemoryDiagnosticsRequest, MemoryInfo, NetworkRequestRequest,
+    NetworkRequestResponse, NetworkTrafficRequest, NetworkTrafficResponse,
 };
 
 /// Путь метода остановки.
@@ -23,6 +24,12 @@ const CHANGE_LOGGING: &str = "/redup.bootstrap.v1.Control/ChangeGlobalLogging";
 const MEMORY: &str = "/redup.bootstrap.v1.Control/MemoryDiagnostics";
 /// Путь метода потока журнала.
 const CONSUME_LOGS: &str = "/redup.bootstrap.v1.Control/ConsumeLogs";
+/// Путь метода выдачи запросов.
+const DUMP: &str = "/redup.bootstrap.v1.Control/DumpRequests";
+/// Путь метода проверки трафика.
+const TRAFFIC: &str = "/redup.bootstrap.v1.Control/NetworkTrafficDiagnostics";
+/// Путь метода проверки прохождения запроса.
+const REQUEST: &str = "/redup.bootstrap.v1.Control/NetworkRequestDiagnostics";
 
 /// Клиент управления инстансом.
 pub struct ControlClient {
@@ -128,6 +135,80 @@ impl ControlClient {
                 timeout,
                 trace,
                 inner.consume_logs(request),
+            )
+            .await
+    }
+
+    /// Поток записей о запросах, отобранных фильтром.
+    pub async fn dump_requests(
+        &mut self,
+        context: &CallContext,
+        filter: DumpFilter,
+    ) -> Result<GuardedStream<tonic::Streaming<DumpedRequest>>, ClientError> {
+        let calls = self.calls.clone();
+        let size = filter.encoded_len();
+        let (request, timeout, trace) = calls.prepare(Request::new(filter), context, true);
+        let inner = pick(&mut self.plain, &mut self.compressed, &self.settings, size);
+        calls
+            .streaming(DUMP, context, timeout, trace, inner.dump_requests(request))
+            .await
+    }
+
+    /// Проверить прохождение нагрузки: вернуть ответ с заданными свойствами.
+    pub async fn network_traffic_diagnostics(
+        &mut self,
+        context: &CallContext,
+        request_message: NetworkTrafficRequest,
+    ) -> Result<NetworkTrafficResponse, ClientError> {
+        let calls = self.calls.clone();
+        let size = request_message.encoded_len();
+        let (request, timeout, trace) =
+            calls.prepare(Request::new(request_message), context, false);
+        let inner = pick(&mut self.plain, &mut self.compressed, &self.settings, size);
+        let response = calls
+            .unary(
+                TRAFFIC,
+                context,
+                timeout,
+                trace,
+                inner.network_traffic_diagnostics(request),
+            )
+            .await?;
+        Ok(response.into_inner())
+    }
+
+    /// Проверить прохождение запроса по цепочке адресов.
+    pub async fn network_request_diagnostics(
+        &mut self,
+        context: &CallContext,
+        request_message: NetworkRequestRequest,
+    ) -> Result<NetworkRequestResponse, ClientError> {
+        Ok(self
+            .network_request_diagnostics_response(context, request_message)
+            .await?
+            .into_inner())
+    }
+
+    /// Проверить прохождение запроса и вернуть метаданные ответа.
+    ///
+    /// Метаданные включают заголовки и трейлеры: транспорт склеивает их в один набор.
+    pub async fn network_request_diagnostics_response(
+        &mut self,
+        context: &CallContext,
+        request_message: NetworkRequestRequest,
+    ) -> Result<tonic::Response<NetworkRequestResponse>, ClientError> {
+        let calls = self.calls.clone();
+        let size = request_message.encoded_len();
+        let (request, timeout, trace) =
+            calls.prepare(Request::new(request_message), context, false);
+        let inner = pick(&mut self.plain, &mut self.compressed, &self.settings, size);
+        calls
+            .unary(
+                REQUEST,
+                context,
+                timeout,
+                trace,
+                inner.network_request_diagnostics(request),
             )
             .await
     }

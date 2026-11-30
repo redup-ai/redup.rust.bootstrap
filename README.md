@@ -8,15 +8,18 @@
 
 ## Состояние
 
-Опубликована платформа `0.2.0`; следующая работа — CLI. Реализованы крейты
+Реализован этап 9 — командная строка; версия `0.3.0` ещё не выпущена. Опубликована платформа `0.2.0`.
+Реализованы крейты
 `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`, `redup-stubgen`,
-`redup-stubgen-runtime`, `redup-bootstrap-grpc`, `redup-bootstrap-client`, `redup-bootstrap-rest`
-и `redup-bootstrap`. Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
+`redup-stubgen-runtime`, `redup-cliar`, `redup-cliar-mcp`, `redup-bootstrap-grpc`,
+`redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap` и `redup-bootstrap-cli`.
+Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
 нагрузку, страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`.
 Транспорт даёт gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки, фабрику
 клиентов и транскодинг gRPC в REST с OpenAPI. Кодогенерация собирает контракт из proto: сообщения,
 клиенты и серверы, таблицу методов, маршруты REST, дескрипторы, аксессоры маркеров и манифесты MCP.
-Остальные крейты наполняются по этапам.
+Командная строка даёт каркас утилит, режим MCP и утилиту `bt` со всем набором команд диагностики
+и управления. Остальные крейты наполняются по этапам.
 
 ## Состав
 

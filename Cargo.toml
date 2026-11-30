@@ -30,6 +30,8 @@ redup-config-derive = { path = "crates/redup-config-derive", version = "0.2.0" }
 redup-primitives = { path = "crates/redup-primitives", version = "0.2.0" }
 redup-stubgen = { path = "crates/redup-stubgen", version = "0.2.0" }
 redup-stubgen-runtime = { path = "crates/redup-stubgen-runtime", version = "0.2.0" }
+redup-cliar = { path = "crates/redup-cliar", version = "0.2.0" }
+redup-cliar-mcp = { path = "crates/redup-cliar-mcp", version = "0.2.0" }
 # Асинхронность платформы — Tokio: каналы состояния и токен отмены в контрактах, сигналы, время
 # и задачи — в ядре. Полную среду исполнения заводит служба.
 tokio = { version = "1.54", default-features = false, features = ["rt", "signal", "time", "sync", "net"] }
@@ -116,6 +118,17 @@ uuid = "1"
 # Разбор YAML для redup-config: события с номерами строк. Распознавание кодировок не нужно:
 # файлы читаются как UTF-8 ещё до разбора.
 yaml-rust2 = { version = "0.13", default-features = false }
+# CLI: разбор аргументов, подкоманды, справка и подсказки. `string` — имена и описания
+# команд хранятся строками, а не только статическими литералами.
+clap = { version = "4.6", features = ["derive", "string"] }
+# Схема аргументов команды: та же структура даёт разбор в терминале и инструмент MCP.
+schemars = "1.2"
+# MCP: сервер stdio; транспорт читает и пишет JSON-RPC через стандартные потоки.
+rmcp = { version = "3.12", default-features = false, features = ["server", "transport-io"] }
+# Терминал: размеры окна, события клавиш, управляющие последовательности.
+crossterm = { version = "0.29", default-features = false, features = ["events"] }
+# Ширина строки с ANSI-последовательностями: обрезка и выравнивание футера.
+unicode-width = "0.2"
 
 # Правила для всех крейтов. Крейт подключает их строкой `[lints] workspace = true`.
 [workspace.lints.rust]

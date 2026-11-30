@@ -8,5 +8,25 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[dependencies]
+redup-primitives = { workspace = true }
+clap = { workspace = true }
+crossterm = { workspace = true }
+heck = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true, features = ["formatting", "macros"] }
+unicode-width = { workspace = true }
+uuid = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+tokio-util = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true
