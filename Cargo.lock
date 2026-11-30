@@ -1338,7 +1338,6 @@ dependencies = [
  "pin-project-lite",
  "prost",
  "prost-types",
- "redup-abstractions",
  "redup-config",
  "redup-primitives",
  "redup-stubgen",

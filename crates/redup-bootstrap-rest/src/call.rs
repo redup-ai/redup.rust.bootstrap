@@ -41,11 +41,10 @@ pub(crate) async fn invoke(
     timeout: std::time::Duration,
 ) -> Result<DynamicMessage, CallError> {
     let request = request(route, message, headers, correlation, timeout)?;
-    let response = grpc
-        .clone()
-        .oneshot(request)
-        .await
-        .map_err(|error| CallError::Transport(error.to_string()))?;
+    let response = match grpc.clone().oneshot(request).await {
+        Ok(response) => response,
+        Err(never) => match never {},
+    };
     if let Some(status) = Status::from_header_map(response.headers())
         && status.code() != tonic::Code::Ok
     {

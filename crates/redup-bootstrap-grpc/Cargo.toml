@@ -17,7 +17,6 @@ http-body = { workspace = true }
 pin-project-lite = { workspace = true }
 prost = { workspace = true }
 prost-types = { workspace = true }
-redup-abstractions = { workspace = true }
 redup-config = { workspace = true }
 redup-primitives = { workspace = true }
 redup-stubgen-runtime = { workspace = true }
