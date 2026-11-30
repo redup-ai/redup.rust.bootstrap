@@ -7,12 +7,12 @@
 
 ## Состояние
 
-Реализованы этапы 9 и части этапа 10 — шлюз MCP, аутентификация, PostgreSQL и RabbitMQ; версия `0.3.0` ещё
-не выпущена. Опубликована платформа `0.2.0`. Реализованы крейты
+Реализованы этапы 9–11 — шлюз MCP, аутентификация, PostgreSQL, RabbitMQ и диагностика инстанса; версия
+`0.3.0` ещё не выпущена. Опубликована платформа `0.2.0`. Реализованы крейты
 `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`, `redup-stubgen`,
 `redup-stubgen-runtime`, `redup-cliar`, `redup-cliar-mcp`, `redup-bootstrap-grpc`,
 `redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap-auth`, `redup-bootstrap-mcp`,
-`redup-bootstrap-sql`, `redup-bootstrap-mq`, `redup-bootstrap` и `redup-bootstrap-cli`.
+`redup-bootstrap-sql`, `redup-bootstrap-mq`, `redup-bootstrap`, `redup-bootstrap-testkit` и `redup-bootstrap-cli`.
 Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
 нагрузку, страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`.
 Транспорт даёт gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки, фабрику

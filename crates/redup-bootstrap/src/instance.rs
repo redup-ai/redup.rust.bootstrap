@@ -12,6 +12,8 @@ use axum::response::IntoResponse as _;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use redup_bootstrap_client::ClientFactory;
+use redup_bootstrap_grpc::diagnostics::{DumpRegistry, MessageTypes};
 use redup_bootstrap_grpc::{Binder, OpenApiDocument, PlatformServices, bind_platform};
 use redup_bootstrap_rest::{Transcoder, TranscodingConfig};
 
@@ -89,6 +91,7 @@ pub struct Instance {
     in_process: redup_bootstrap_grpc::InProcess,
     guards: CallGuards,
     instance_id: String,
+    clients: Arc<ClientFactory>,
 }
 
 /// Добавляет отдачу документов OpenAPI по `/openapi/{контракт}.json`.
@@ -210,6 +213,7 @@ impl Instance {
             http,
             in_process,
             guards,
+            clients,
         } = assembled;
         let handles = dependencies.iter().map(Dependencies::handles).collect();
         let info = Arc::new(InfoSource::new(
@@ -235,6 +239,7 @@ impl Instance {
             in_process,
             guards,
             instance_id,
+            clients,
         }
     }
 
@@ -658,6 +663,7 @@ impl Instance {
         ] {
             names.push(name.to_owned());
         }
+        let dumps = Arc::new(DumpRegistry::new());
         let services = PlatformServices {
             health: Arc::new(providers::HealthState::new(Arc::clone(&self.info), names)),
             info: Arc::new(providers::InfoState::new(
@@ -673,12 +679,15 @@ impl Instance {
                 Apoptosis::new(self.config.control().oom().is_some(), self.halt.clone()),
                 self.telemetry.logging(),
                 self.token.child_token(),
+                Arc::clone(&dumps),
+                Arc::clone(&self.clients),
             )),
         };
         bind_platform(&self.grpc, services).map_err(|source| Error::Grpc {
             source: Box::new(source),
         })?;
         self.start_health_watch();
+        let types = Arc::new(MessageTypes::from_descriptors(&self.grpc.descriptors()));
         let state = grpc_server::State {
             binder: self.grpc.clone(),
             telemetry: Arc::clone(&self.telemetry),
@@ -688,6 +697,8 @@ impl Instance {
             debug_info: config.is_none_or(|grpc| grpc.errors().debug_info()),
             token: self.token.child_token(),
             guards: self.guards.all(),
+            dumps,
+            types,
         };
         let router = grpc_server::router(self.grpc.take_routes(), state);
         let _ = self.in_process.set(router.clone());

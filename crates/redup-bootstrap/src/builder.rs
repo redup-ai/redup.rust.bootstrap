@@ -40,6 +40,7 @@ pub(crate) struct Assembled {
     pub(crate) http: HttpSurfaces,
     pub(crate) in_process: InProcess,
     pub(crate) guards: CallGuards,
+    pub(crate) clients: Arc<ClientFactory>,
 }
 
 /// Сборка инстанса: читает конфигурацию, ставит журнал, создаёт модули в порядке объявления и
@@ -136,6 +137,7 @@ impl Builder {
             http: self.http,
             in_process: self.in_process,
             guards: self.guards,
+            clients: self.clients,
         })
     }
 

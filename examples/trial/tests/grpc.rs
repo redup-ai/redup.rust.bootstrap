@@ -8,13 +8,17 @@ use std::net::{SocketAddr, TcpListener};
 use std::process::Stdio;
 use std::time::Duration;
 
+use futures_util::StreamExt as _;
 use prost::Message as _;
 use prost_types::FileDescriptorProto;
 use redup_bootstrap_client::{ClientFactory, NoLoad, Settings};
 use redup_bootstrap_grpc::contracts::grpc::health::v1::health_client::HealthClient as GeneratedHealth;
 use redup_bootstrap_grpc::contracts::grpc::health::v1::{HealthCheckRequest, HealthListRequest};
+use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::dump_filter::StatusFlags;
+use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::network_traffic_request::PayloadProperties;
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::{
-    ChangeGlobalLoggingCommand, HaltCommand, LogLevel,
+    ChangeGlobalLoggingCommand, DumpFilter, HaltCommand, LogLevel, NetworkRequestRequest,
+    NetworkTrafficRequest,
 };
 use redup_bootstrap_grpc::{CallContext, INSTANCE_HEADER, details};
 use redup_primitives::Address;
@@ -525,5 +529,327 @@ async fn reflection_serves_the_bound_contracts() -> Result<()> {
     };
     let descriptor = FileDescriptorProto::decode(files.file_descriptor_proto[0].as_slice())?;
     assert_eq!(descriptor.name(), "trial.proto");
+    Ok(())
+}
+
+/// Фильтр дампа успешных вызовов метода `UniCalling`.
+fn dump_filter(status: StatusFlags) -> DumpFilter {
+    DumpFilter {
+        method: Some("UniCalling".to_owned()),
+        status_filter: status as i32,
+        exception_name: None,
+        keep_request: true,
+        keep_response: true,
+        limit: 1,
+    }
+}
+
+#[tokio::test]
+async fn dump_returns_the_bodies_of_a_successful_call() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let mut dumps = control
+        .dump_requests(&CallContext::root(), dump_filter(StatusFlags::All))
+        .await?;
+    let message = TrialMessage {
+        payload: b"hello".to_vec(),
+        ..TrialMessage::default()
+    };
+    let response = client(&trial)
+        .await?
+        .uni_calling(message.clone())
+        .await?
+        .into_inner();
+    let item = tokio::time::timeout(Duration::from_secs(10), dumps.next())
+        .await?
+        .ok_or("a dump is expected")??;
+    assert!(item.method.ends_with("/UniCalling"), "{}", item.method);
+    let request = item.request.ok_or("a request body")?;
+    assert_eq!(request.r#type, "trial.v1.TrialMessage");
+    assert_eq!(request.body, message.encode_to_vec());
+    let body = item.response.ok_or("a response body")?;
+    assert_eq!(body.r#type, "trial.v1.TrialMessage");
+    assert_eq!(body.body, response.encode_to_vec());
+    assert!(item.exception.is_none());
+    assert!(
+        tokio::time::timeout(Duration::from_secs(10), dumps.next())
+            .await?
+            .is_none(),
+        "the limit closes the stream"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn dump_returns_an_internal_error_without_bodies() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let mut dumps = control
+        .dump_requests(
+            &CallContext::root(),
+            dump_filter(StatusFlags::InternalException),
+        )
+        .await?;
+    let message = TrialMessage {
+        fail_internal: true,
+        ..TrialMessage::default()
+    };
+    let outcome = client(&trial).await?.uni_calling(message).await;
+    assert!(outcome.is_err(), "the call must fail");
+    let item = tokio::time::timeout(Duration::from_secs(10), dumps.next())
+        .await?
+        .ok_or("a dump is expected")??;
+    assert!(item.request.is_none());
+    assert!(item.response.is_none());
+    let exception = item.exception.ok_or("an exception")?;
+    assert_eq!(exception.r#type, "INTERNAL");
+    assert!(exception.is_internal);
+    assert_eq!(exception.message, "the trial source is broken");
+    assert!(exception.stack_trace.is_some(), "the stack is expected");
+    Ok(())
+}
+
+#[tokio::test]
+async fn dump_unpacks_compressed_bodies() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let mut dumps = control
+        .dump_requests(&CallContext::root(), dump_filter(StatusFlags::All))
+        .await?;
+    let mut client = TrialClient::connect(format!("http://{}", trial.grpc))
+        .await?
+        .send_compressed(tonic::codec::CompressionEncoding::Gzip)
+        .accept_compressed(tonic::codec::CompressionEncoding::Gzip);
+    let message = TrialMessage {
+        payload: vec![7; 4096],
+        ..TrialMessage::default()
+    };
+    let response = client.uni_calling(message.clone()).await?.into_inner();
+    let item = tokio::time::timeout(Duration::from_secs(10), dumps.next())
+        .await?
+        .ok_or("a dump is expected")??;
+    assert_eq!(
+        item.request.ok_or("a request body")?.body,
+        message.encode_to_vec()
+    );
+    assert_eq!(
+        item.response.ok_or("a response body")?.body,
+        response.encode_to_vec()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn dump_marks_a_transit_error_as_external() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let mut filter = dump_filter(StatusFlags::ExternalException);
+    filter.method = Some("Proxy".to_owned());
+    let mut dumps = control.dump_requests(&CallContext::root(), filter).await?;
+    let outcome = client(&trial)
+        .await?
+        .proxy(ProxyRequest {
+            address: trial.grpc.to_string(),
+            fail_internal: true,
+            ..ProxyRequest::default()
+        })
+        .await;
+    assert!(outcome.is_err(), "the neighbour fails");
+    let item = tokio::time::timeout(Duration::from_secs(10), dumps.next())
+        .await?
+        .ok_or("a dump is expected")??;
+    let exception = item.exception.ok_or("an exception")?;
+    assert!(!exception.is_internal, "the error came from the neighbour");
+    assert_eq!(exception.r#type, "INTERNAL");
+    assert_eq!(exception.message, "the trial source is broken");
+    Ok(())
+}
+
+#[tokio::test]
+async fn traffic_echoes_and_generates_payloads() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let context = CallContext::root();
+    let echoed = control
+        .network_traffic_diagnostics(
+            &context,
+            NetworkTrafficRequest {
+                incoming_payload: b"abc".to_vec(),
+                outgoing_payload: None,
+            },
+        )
+        .await?;
+    assert_eq!(echoed.outgoing_payload, b"abc");
+    let compressible = control
+        .network_traffic_diagnostics(
+            &context,
+            NetworkTrafficRequest {
+                incoming_payload: Vec::new(),
+                outgoing_payload: Some(PayloadProperties {
+                    size: 4096,
+                    compressible: true,
+                }),
+            },
+        )
+        .await?;
+    assert_eq!(compressible.outgoing_payload.len(), 4096);
+    assert!(compressible.outgoing_payload.iter().all(|byte| *byte == 42));
+    let random = control
+        .network_traffic_diagnostics(
+            &context,
+            NetworkTrafficRequest {
+                incoming_payload: Vec::new(),
+                outgoing_payload: Some(PayloadProperties {
+                    size: 4096,
+                    compressible: false,
+                }),
+            },
+        )
+        .await?;
+    assert_eq!(random.outgoing_payload.len(), 4096);
+    assert!(random.outgoing_payload.iter().any(|byte| *byte != 42));
+    let repeated = control
+        .network_traffic_diagnostics(
+            &context,
+            NetworkTrafficRequest {
+                incoming_payload: Vec::new(),
+                outgoing_payload: Some(PayloadProperties {
+                    size: 4096,
+                    compressible: false,
+                }),
+            },
+        )
+        .await?;
+    assert_eq!(random.outgoing_payload, repeated.outgoing_payload);
+    Ok(())
+}
+
+#[tokio::test]
+async fn request_diagnostics_returns_headers_deadline_and_trails() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let context = CallContext::root();
+    let request = NetworkRequestRequest {
+        route: Vec::new(),
+        delay: Some(prost_types::Duration {
+            seconds: 0,
+            nanos: 50_000_000,
+        }),
+        exception_type: None,
+        echo_message: Some("hello".to_owned()),
+        trails: [("x-trail".to_owned(), "value".to_owned())]
+            .into_iter()
+            .collect(),
+    };
+    let started = std::time::Instant::now();
+    let outcome = control
+        .network_request_diagnostics_parts(&context, request)
+        .await?;
+    assert!(started.elapsed() >= Duration::from_millis(50));
+    assert_eq!(
+        outcome
+            .response
+            .request_headers
+            .get("redup-bootstrap-chain-level")
+            .map(String::as_str),
+        Some("1")
+    );
+    assert_eq!(
+        outcome.response.request_headers.get("x-correlation-id"),
+        Some(&context.correlation_id().to_owned())
+    );
+    assert!(
+        outcome.response.dead_line.is_some(),
+        "the deadline is expected"
+    );
+    assert_eq!(
+        outcome
+            .trailers
+            .get("x-trail")
+            .and_then(|value| value.to_str().ok()),
+        Some("value")
+    );
+    assert!(outcome.headers.get("x-trail").is_none());
+    Ok(())
+}
+
+#[tokio::test]
+async fn request_diagnostics_throws_the_named_exception() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let context = CallContext::root();
+    let memory = NetworkRequestRequest {
+        route: Vec::new(),
+        delay: None,
+        exception_type: Some("OutOfMemoryException".to_owned()),
+        echo_message: None,
+        trails: [("x-trail".to_owned(), "value".to_owned())]
+            .into_iter()
+            .collect(),
+    };
+    let error = control
+        .network_request_diagnostics_parts(&context, memory)
+        .await
+        .expect_err("the exception is expected");
+    assert_eq!(error.code(), tonic::Code::ResourceExhausted);
+    assert_eq!(error.message(), "Default message");
+    assert_eq!(
+        error
+            .status()
+            .metadata()
+            .get("x-trail")
+            .and_then(|value| value.to_str().ok()),
+        Some("value")
+    );
+    let deadline = NetworkRequestRequest {
+        route: Vec::new(),
+        delay: None,
+        exception_type: Some("DeadlineExceeded".to_owned()),
+        echo_message: Some("late".to_owned()),
+        trails: Default::default(),
+    };
+    let error = control
+        .network_request_diagnostics_parts(&context, deadline)
+        .await
+        .expect_err("the exception is expected");
+    assert_eq!(error.code(), tonic::Code::DeadlineExceeded);
+    assert_eq!(error.message(), "late");
+    Ok(())
+}
+
+#[tokio::test]
+async fn request_diagnostics_walks_the_route_chain() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let context = CallContext::root();
+    let request = NetworkRequestRequest {
+        route: vec![trial.grpc.to_string()],
+        delay: None,
+        exception_type: None,
+        echo_message: Some("chain".to_owned()),
+        trails: [("x-trail".to_owned(), "value".to_owned())]
+            .into_iter()
+            .collect(),
+    };
+    let outcome = control
+        .network_request_diagnostics_parts(&context, request)
+        .await?;
+    assert_eq!(
+        outcome
+            .response
+            .request_headers
+            .get("redup-bootstrap-chain-level")
+            .map(String::as_str),
+        Some("2")
+    );
+    assert_eq!(
+        outcome.response.request_headers.get("x-correlation-id"),
+        Some(&context.correlation_id().to_owned())
+    );
+    assert!(outcome.response.dead_line.is_some());
+    assert!(
+        outcome.trailers.get("x-trail").is_none(),
+        "the route does not carry trails"
+    );
     Ok(())
 }

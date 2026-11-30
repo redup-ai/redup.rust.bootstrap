@@ -75,7 +75,7 @@ impl Command for RequestArgs {
         };
         let started = OffsetDateTime::now_utc();
         let response = control
-            .network_request_diagnostics_response(&call_context, request)
+            .network_request_diagnostics_parts(&call_context, request)
             .await;
 
         if let Some(expected) = &self.exception {
@@ -95,7 +95,7 @@ impl Command for RequestArgs {
         }
 
         let response = response.map_err(|error| Error::internal(error.to_string()))?;
-        let request_headers = &response.get_ref().request_headers;
+        let request_headers = &response.response.request_headers;
         if request_headers.is_empty() {
             tracing::info!("No request headers");
         } else {
@@ -108,26 +108,20 @@ impl Command for RequestArgs {
             tracing::info!("{text}");
         }
 
-        let response_headers: Vec<String> = response
-            .metadata()
-            .iter()
-            .filter_map(|entry| match entry {
-                KeyAndValueRef::Ascii(name, value) => Some(format!(
-                    "{}: {}",
-                    name.as_str(),
-                    value.to_str().unwrap_or("")
-                )),
-                KeyAndValueRef::Binary(_, _) => None,
-            })
-            .collect();
+        let response_headers = metadata_lines(&response.headers);
         if response_headers.is_empty() {
             tracing::info!("No response headers");
         } else {
             tracing::info!("Response headers:\n\t{}", response_headers.join("\n\t"));
         }
-        tracing::info!("No response trails");
+        let response_trails = metadata_lines(&response.trailers);
+        if response_trails.is_empty() {
+            tracing::info!("No response trails");
+        } else {
+            tracing::info!("Response trails:\n\t{}", response_trails.join("\n\t"));
+        }
 
-        if let Some(deadline) = response.get_ref().dead_line.as_ref() {
+        if let Some(deadline) = response.response.dead_line.as_ref() {
             let deadline = OffsetDateTime::from_unix_timestamp(deadline.seconds)
                 .map(|moment| moment.replace_nanosecond(u32::try_from(deadline.nanos).unwrap_or(0)))
                 .ok()
@@ -151,6 +145,26 @@ impl Command for RequestArgs {
         }
         Ok(())
     }
+}
+
+/// Строки метаданных ответа: двоичные значения — шестнадцатеричной строкой.
+fn metadata_lines(metadata: &tonic::metadata::MetadataMap) -> Vec<String> {
+    metadata
+        .iter()
+        .map(|entry| match entry {
+            KeyAndValueRef::Ascii(name, value) => {
+                format!("{}: {}", name.as_str(), value.to_str().unwrap_or(""))
+            }
+            KeyAndValueRef::Binary(name, value) => {
+                let bytes = value.to_bytes().unwrap_or_default();
+                let mut text = String::with_capacity(bytes.len() * 2);
+                for byte in bytes.iter() {
+                    text.push_str(&format!("{byte:02x}"));
+                }
+                format!("{}: {text}", name.as_str())
+            }
+        })
+        .collect()
 }
 
 /// Длительность protobuf из `std::time::Duration`.

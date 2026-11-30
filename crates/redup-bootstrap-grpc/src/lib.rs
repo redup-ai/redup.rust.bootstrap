@@ -10,6 +10,7 @@ mod binder;
 mod call_context;
 mod compression;
 pub mod contracts;
+pub mod diagnostics;
 mod error;
 mod in_process;
 mod internal;
@@ -18,6 +19,7 @@ mod openapi;
 mod route;
 pub mod services;
 mod surface;
+mod trailers;
 
 pub use binder::{BindError, Binder, LimitReached, MethodInfo, ServerSettings, ServiceInfo};
 pub use call_context::{
@@ -32,10 +34,11 @@ pub use method::{CallKind, GrpcService, Method};
 pub use openapi::OpenApiDocument;
 pub use route::HttpRoute;
 pub use services::{
-    ControlProvider, HealthProvider, InfoProvider, LogStream, MetricsProvider, PlatformError,
-    PlatformServices, bind_platform,
+    ControlProvider, DumpStream, HealthProvider, InfoProvider, LogStream, MetricsProvider,
+    PlatformError, PlatformServices, bind_platform,
 };
 pub use surface::CallSurface;
+pub use trailers::ResponseTrailers;
 
 /// Ручка модуля для привязки служб: помнит, какому модулю принадлежат службы.
 #[derive(Clone)]

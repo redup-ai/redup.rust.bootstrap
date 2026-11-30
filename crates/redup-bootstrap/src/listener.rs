@@ -61,7 +61,9 @@ impl Listener {
         let stopped = shutdown.clone();
         let task = tokio::spawn(async move {
             let stopped = async move { stopped.cancelled_owned().await };
-            let serving = axum::serve(listener, router).with_graceful_shutdown(stopped);
+            // Адрес соединения нужен границе gRPC для дампов и доступен всем поверхностям.
+            let make = router.into_make_service_with_connect_info::<SocketAddr>();
+            let serving = axum::serve(listener, make).with_graceful_shutdown(stopped);
             if let Err(error) = serving.await {
                 tracing::error!(%error, listener = what, "the listener stopped with an error");
             }

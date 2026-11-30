@@ -10,18 +10,22 @@ mod info;
 mod metrics;
 mod reflection;
 
+use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use futures_core::Stream;
 use tonic::Status;
 
 use crate::binder::{BindError, Binder};
+use crate::call_context::CallContext;
 use crate::contracts::grpc::health::v1::health_check_response::ServingStatus;
 use crate::contracts::redup::bootstrap::v1::{
-    ChangeGlobalLoggingCommand, HaltCommand, InstanceInfo, LogLevel, LogMessage,
-    MemoryDiagnosticsRequest, MemoryInfo,
+    ChangeGlobalLoggingCommand, DumpFilter, DumpedRequest, HaltCommand, InstanceInfo, LogLevel,
+    LogMessage, MemoryDiagnosticsRequest, MemoryInfo, NetworkRequestRequest,
 };
+use crate::diagnostics::NetworkOutcome;
 
 pub use control::ControlService;
 pub use health::HealthService;
@@ -30,6 +34,9 @@ pub use metrics::MetricsService;
 
 /// Поток сообщений журнала для `Control.ConsumeLogs`.
 pub type LogStream = Pin<Box<dyn Stream<Item = Result<LogMessage, Status>> + Send + 'static>>;
+
+/// Поток записей для `Control.DumpRequests`.
+pub type DumpStream = Pin<Box<dyn Stream<Item = Result<DumpedRequest, Status>> + Send + 'static>>;
 
 /// Состояние службы по имени: пустое имя и `*` — инстанс, `readiness` и `liveness` — пробы,
 /// имя модуля и полное имя gRPC-службы.
@@ -57,6 +64,7 @@ pub trait MetricsProvider: Send + Sync {
 }
 
 /// Управление инстансом для `Control`.
+#[async_trait]
 pub trait ControlProvider: Send + Sync {
     /// Остановка с задержкой, сообщением и режимом.
     fn halt(&self, command: HaltCommand) -> Result<(), Status>;
@@ -69,6 +77,27 @@ pub trait ControlProvider: Send + Sync {
 
     /// Поток сообщений журнала уровня не ниже `min_level`.
     fn logs(&self, min_level: LogLevel) -> LogStream;
+
+    /// Поток дампов запросов по фильтру.
+    ///
+    /// # Ошибки
+    ///
+    /// [`Status`] с кодом `INVALID_ARGUMENT` — фильтр некорректен.
+    fn dump_requests(&self, filter: DumpFilter) -> Result<DumpStream, Status>;
+
+    /// Проверка прохождения запроса по цепочке адресов или на текущем узле.
+    ///
+    /// `headers` — заголовки, дошедшие до этого узла; `context` продолжает цепочку вызовов.
+    ///
+    /// # Ошибки
+    ///
+    /// [`Status`] — узел цепочки недоступен либо диагностика просит вернуть ошибку.
+    async fn network_request_diagnostics(
+        &self,
+        request: NetworkRequestRequest,
+        headers: BTreeMap<String, String>,
+        context: CallContext,
+    ) -> Result<NetworkOutcome, Status>;
 }
 
 /// Провайдеры инфраструктурных служб инстанса.

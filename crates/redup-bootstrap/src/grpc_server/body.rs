@@ -10,11 +10,14 @@ use axum::body::Body;
 use bytes::Bytes;
 use http::HeaderMap;
 use http_body::Frame;
-use redup_bootstrap_grpc::{CallContext, Exposure, MethodInfo, decorate, details};
+use redup_bootstrap_grpc::{
+    CallContext, Exposure, MethodInfo, ResponseTrailers, decorate, details,
+};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::time::Sleep;
 use tonic::Status;
 
+use crate::grpc_server::dump::DumpCapture;
 use crate::telemetry::Telemetry;
 use crate::telemetry::load::Work;
 
@@ -62,33 +65,48 @@ pub(crate) struct CallState {
     pub(crate) permit: Option<OwnedSemaphorePermit>,
     /// Отрезок запроса.
     pub(crate) span: tracing::Span,
+    /// Съём вызова для дампа.
+    pub(crate) dump: Option<DumpCapture>,
+    /// Дополнительные трейлеры ответа.
+    pub(crate) trailers: Option<ResponseTrailers>,
 }
 
 impl CallState {
     /// Дополняет трейлеры ошибкой и идентификатором инстанса, затем записывает исход.
     ///
-    /// `code` задаёт исход, если трейлеров нет: например, тело оборвалось.
-    pub(crate) fn finish(mut self, trailers: Option<&mut HeaderMap>, code: Option<tonic::Code>) {
-        let mut final_code = code.unwrap_or(tonic::Code::Ok);
+    /// `status` задаёт исход, если трейлеров нет: тело оборвалось, клиент ушёл или обработчик
+    /// паниковал.
+    pub(crate) fn finish(mut self, trailers: Option<&mut HeaderMap>, status: Option<Status>) {
+        let mut failure = status.filter(|status| status.code() != tonic::Code::Ok);
+        let mut final_code = failure
+            .as_ref()
+            .map_or(tonic::Code::Ok, tonic::Status::code);
         let mut decorated = None;
         if let Some(map) = trailers {
             if let Some(status) = Status::from_header_map(map) {
                 final_code = status.code();
                 if final_code != tonic::Code::Ok {
-                    let status = decorate(
+                    let decorated_status = decorate(
                         &status,
                         &self.service_name,
                         self.exposure,
                         self.debug_info,
                         &self.correlation_id,
                     );
-                    merge_status(map, &status);
-                    decorated = Some(status);
+                    merge_status(map, &decorated_status);
+                    decorated = Some(decorated_status);
+                    failure = Some(status);
                 }
+            }
+            if let Some(extra) = &self.trailers {
+                merge_extra(map, extra);
             }
             if let Ok(value) = self.instance_id.parse() {
                 map.insert(INSTANCE_HEADER, value);
             }
+        }
+        if let Some(dump) = self.dump.take() {
+            let _ = dump.record(failure.as_ref());
         }
         self.record(final_code, decorated.as_ref());
     }
@@ -193,13 +211,13 @@ impl TrackedBody {
     }
 
     /// Завершает учёт вызова.
-    fn finish(&mut self, trailers: Option<&mut HeaderMap>, code: Option<tonic::Code>) {
+    fn finish(&mut self, trailers: Option<&mut HeaderMap>, status: Option<Status>) {
         if self.finished {
             return;
         }
         self.finished = true;
         if let Some(state) = self.state.take() {
-            state.finish(trailers, code);
+            state.finish(trailers, status);
         }
     }
 }
@@ -222,11 +240,18 @@ impl http_body::Body for TrackedBody {
             let mut trailers = HeaderMap::new();
             let status = Status::deadline_exceeded("the call deadline is exceeded");
             merge_status(&mut trailers, &status);
-            this.finish(Some(&mut trailers), Some(tonic::Code::DeadlineExceeded));
+            this.finish(Some(&mut trailers), None);
             return Poll::Ready(Some(Ok(Frame::trailers(trailers))));
         }
         match Pin::new(&mut this.inner).poll_frame(cx) {
             Poll::Ready(Some(Ok(frame))) => {
+                if let Some(data) = frame.data_ref()
+                    && let Some(state) = &this.state
+                    && let Some(dump) = &state.dump
+                    && let Some(capture) = dump.response_capture()
+                {
+                    capture.push(data);
+                }
                 if let Some(trailers) = frame.trailers_ref() {
                     let mut trailers = trailers.clone();
                     this.finish(Some(&mut trailers), None);
@@ -235,11 +260,11 @@ impl http_body::Body for TrackedBody {
                 Poll::Ready(Some(Ok(frame)))
             }
             Poll::Ready(Some(Err(error))) => {
-                this.finish(None, Some(tonic::Code::Unavailable));
+                this.finish(None, Some(Status::unavailable("the response body failed")));
                 Poll::Ready(Some(Err(error)))
             }
             Poll::Ready(None) => {
-                this.finish(None, Some(tonic::Code::Ok));
+                this.finish(None, None);
                 Poll::Ready(None)
             }
             Poll::Pending => Poll::Pending,
@@ -259,8 +284,27 @@ impl Drop for TrackedBody {
     fn drop(&mut self) {
         if !self.finished {
             // Клиент ушёл, не дождавшись ответа: вызов прерван.
-            self.finish(None, Some(tonic::Code::Cancelled));
+            self.finish(
+                None,
+                Some(Status::cancelled("the client cancelled the call")),
+            );
         }
+    }
+}
+
+/// Дописывает трейлеры обработчика, не давая переопределить служебные заголовки.
+fn merge_extra(map: &mut HeaderMap, extra: &ResponseTrailers) {
+    for (name, value) in extra.entries() {
+        if name.starts_with("grpc-") || name.eq_ignore_ascii_case("content-type") {
+            continue;
+        }
+        let Ok(name) = name.parse::<http::header::HeaderName>() else {
+            continue;
+        };
+        let Ok(value) = http::header::HeaderValue::from_str(value) else {
+            continue;
+        };
+        map.insert(name, value);
     }
 }
 

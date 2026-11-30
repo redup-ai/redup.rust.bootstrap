@@ -1,26 +1,34 @@
 //! Граница gRPC: контекст вызова, предел, крайние сроки, нагрузка, метрики и журнал.
 
 pub(crate) mod body;
+mod capture;
+mod dump;
 pub(crate) mod providers;
 
 use std::convert::Infallible;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use axum::Router;
+use axum::body::Body;
 use axum::extract::{Request, State as AxumState};
 use axum::middleware::Next;
 use axum::response::Response;
 use futures_util::FutureExt as _;
-use redup_bootstrap_grpc::{Binder, CallContext, Exposure, INSTANCE_HEADER, decorate};
+use redup_bootstrap_grpc::diagnostics::{DumpRegistry, MessageTypes};
+use redup_bootstrap_grpc::{
+    Binder, CallContext, CallKind, Exposure, INSTANCE_HEADER, ResponseTrailers, decorate,
+};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio_util::sync::CancellationToken;
 use tonic::Status;
 use tracing::Instrument as _;
 
 use crate::grpc_server::body::{CallState, TrackedBody, deadline};
+use crate::grpc_server::capture::{Capture, TeeBody};
+use crate::grpc_server::dump::{CAPTURE_LIMIT, DumpCapture, peer};
 use crate::guard::CallGuard;
 use crate::telemetry::Telemetry;
 use crate::telemetry::load::LoadKind;
@@ -46,6 +54,10 @@ pub(crate) struct State {
     pub(crate) token: CancellationToken,
     /// Проверки входящего вызова, поставленные модулями.
     pub(crate) guards: Vec<Arc<dyn CallGuard>>,
+    /// Реестр подписок на дампы.
+    pub(crate) dumps: Arc<DumpRegistry>,
+    /// Полные имена сообщений методов.
+    pub(crate) types: Arc<MessageTypes>,
 }
 
 /// Собирает роутер gRPC: службы, граница запроса и общий слушатель.
@@ -157,6 +169,7 @@ async fn handle(
     request.extensions_mut().insert(context.clone());
 
     let started = Instant::now();
+    let dump = capture_dump(&state, method, &path, &mut request);
     let guard = state.telemetry.load().work(LoadKind::Incoming);
     let outcome = AssertUnwindSafe(next.run(request).instrument(span.clone()))
         .catch_unwind()
@@ -182,14 +195,17 @@ async fn handle(
                 guard,
                 counter,
                 permit,
+                dump,
+                None,
             );
-            call.finish(None, Some(status.code()));
+            call.finish(None, Some(status));
             return response;
         }
     };
 
     if let Some(status) = Status::from_header_map(response.headers()) {
         // Ответ только трейлерами: детали ошибки дополняются так же, как в трейлерах тела.
+        let trailers = response.extensions().get::<ResponseTrailers>().cloned();
         let (mut parts, inner) = response.into_parts();
         if status.code() != tonic::Code::Ok {
             let decorated = decorate(
@@ -220,12 +236,19 @@ async fn handle(
             guard,
             counter,
             permit,
+            dump,
+            trailers,
         );
-        call.finish(None, Some(status.code()));
+        call.finish(None, Some(status));
         return response;
     }
 
+    let trailers = response.extensions().get::<ResponseTrailers>().cloned();
     let (parts, inner) = response.into_parts();
+    let dump = dump.map(|mut dump| {
+        dump.response_encoding = encoding(&parts.headers);
+        dump
+    });
     let call = call_state(
         &state,
         method,
@@ -236,9 +259,61 @@ async fn handle(
         guard,
         counter,
         permit,
+        dump,
+        trailers,
     );
     let tracked = TrackedBody::new(inner, call, deadline(&context));
     Response::from_parts(parts, axum::body::Body::new(tracked))
+}
+
+/// Снять тела вызова для дампов, если есть подходящая подписка.
+fn capture_dump(
+    state: &State,
+    method: Option<redup_bootstrap_grpc::MethodInfo>,
+    path: &str,
+    request: &mut Request,
+) -> Option<DumpCapture> {
+    let method = method?;
+    if !state.dumps.is_active() {
+        return None;
+    }
+    let needs = state.dumps.needs(path);
+    // Тело запроса снимается, когда сообщение одно; тело ответа — когда один и ответ.
+    let request_needed =
+        needs.request && matches!(method.kind, CallKind::Unary | CallKind::ServerStreaming);
+    let response_needed =
+        needs.response && matches!(method.kind, CallKind::Unary | CallKind::ClientStreaming);
+    if !request_needed && !response_needed {
+        return None;
+    }
+    let request_encoding = encoding(request.headers());
+    let remote = peer(request);
+    let request_capture = request_needed.then(|| Capture::new(CAPTURE_LIMIT));
+    if let Some(capture) = &request_capture {
+        let empty = Request::new(Body::empty());
+        let (parts, body) = std::mem::replace(request, empty).into_parts();
+        *request = Request::from_parts(parts, Body::new(TeeBody::new(body, Arc::clone(capture))));
+    }
+    Some(DumpCapture {
+        registry: Arc::clone(&state.dumps),
+        method: path.to_owned(),
+        remote,
+        started_at: SystemTime::now(),
+        input_type: state.types.input(path).map(str::to_owned),
+        output_type: state.types.output(path).map(str::to_owned),
+        request: request_capture,
+        response: response_needed.then(|| Capture::new(CAPTURE_LIMIT)),
+        request_encoding,
+        response_encoding: None,
+    })
+}
+
+/// Значение заголовка `grpc-encoding`.
+fn encoding(headers: &http::HeaderMap) -> Option<String> {
+    headers
+        .get("grpc-encoding")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
 }
 
 /// Состояние вызова на границе для записи исхода.
@@ -253,6 +328,8 @@ fn call_state(
     guard: Work,
     counter: Option<Arc<std::sync::atomic::AtomicU64>>,
     permit: Option<OwnedSemaphorePermit>,
+    dump: Option<DumpCapture>,
+    trailers: Option<ResponseTrailers>,
 ) -> CallState {
     CallState {
         method,
@@ -268,6 +345,8 @@ fn call_state(
         counter,
         permit,
         span: span.clone(),
+        dump,
+        trailers,
     }
 }
 

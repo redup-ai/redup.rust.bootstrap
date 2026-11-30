@@ -1,21 +1,27 @@
 //! Данные инфраструктурных служб gRPC: состояние, сведения, метрики и управление инстансом.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use async_trait::async_trait;
 use redup_abstractions::Phase;
+use redup_bootstrap_client::ClientFactory;
 use redup_bootstrap_grpc::contracts::grpc::health::v1::health_check_response::ServingStatus;
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::instance_info::module_info::ModuleType;
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::instance_info::{
     BootstrapInfo, LoadAverageInfo, ModuleInfo,
 };
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::{
-    ChangeGlobalLoggingCommand, HaltCommand, InstanceInfo, LogLevel, LogMessage,
-    MemoryDiagnosticsRequest, MemoryInfo,
+    ChangeGlobalLoggingCommand, DumpFilter, HaltCommand, InstanceInfo, LogLevel, LogMessage,
+    MemoryDiagnosticsRequest, MemoryInfo, NetworkRequestRequest, NetworkRequestResponse,
 };
+use redup_bootstrap_grpc::diagnostics::{DumpRegistry, NetworkOutcome, exception_status};
 use redup_bootstrap_grpc::{
-    ControlProvider, HealthProvider, InfoProvider, LogStream, MetricsProvider,
+    CallContext, ControlProvider, DumpStream, HealthProvider, InfoProvider, LogStream,
+    MetricsProvider,
 };
+use redup_primitives::Address;
 use tonic::Status;
 
 use crate::apoptosis::Apoptosis;
@@ -227,6 +233,8 @@ pub(crate) struct ControlState {
     apoptosis: Apoptosis,
     logging: Logging,
     token: tokio_util::sync::CancellationToken,
+    dumps: Arc<DumpRegistry>,
+    clients: Arc<ClientFactory>,
 }
 
 impl ControlState {
@@ -235,16 +243,21 @@ impl ControlState {
         apoptosis: Apoptosis,
         logging: Logging,
         token: tokio_util::sync::CancellationToken,
+        dumps: Arc<DumpRegistry>,
+        clients: Arc<ClientFactory>,
     ) -> Self {
         Self {
             stopper,
             apoptosis,
             logging,
             token,
+            dumps,
+            clients,
         }
     }
 }
 
+#[async_trait]
 impl ControlProvider for ControlState {
     fn halt(&self, command: HaltCommand) -> Result<(), Status> {
         if command.fail_fast && command.inflate_memory {
@@ -361,6 +374,91 @@ impl ControlProvider for ControlState {
         });
         Box::pin(tokio_stream::wrappers::ReceiverStream::new(receiver))
     }
+
+    fn dump_requests(&self, filter: DumpFilter) -> Result<DumpStream, Status> {
+        let stream = self.dumps.attach(filter)?;
+        Ok(Box::pin(stream))
+    }
+
+    async fn network_request_diagnostics(
+        &self,
+        request: NetworkRequestRequest,
+        headers: BTreeMap<String, String>,
+        context: CallContext,
+    ) -> Result<NetworkOutcome, Status> {
+        if let Some((first, rest)) = request.route.split_first() {
+            let address = Address::parse(first).map_err(|error| {
+                Status::invalid_argument(format!("The route address '{first}' is invalid: {error}"))
+            })?;
+            let mut client = self
+                .clients
+                .control(&address)
+                .map_err(redup_bootstrap_client::ClientError::into_status)?;
+            let request = NetworkRequestRequest {
+                route: rest.to_vec(),
+                ..request
+            };
+            let response = client
+                .network_request_diagnostics_response(&context, request)
+                .await
+                .map_err(redup_bootstrap_client::ClientError::into_status)?;
+            return Ok(NetworkOutcome {
+                response: response.into_inner(),
+                trails: Vec::new(),
+            });
+        }
+        let NetworkRequestRequest {
+            delay,
+            exception_type,
+            echo_message,
+            trails,
+            ..
+        } = request;
+        if let Some(delay) = delay.as_ref().map(from_proto_duration)
+            && !delay.is_zero()
+        {
+            let token = context.token();
+            tokio::select! {
+                _ = token.cancelled() => {
+                    return Err(Status::cancelled("the request diagnostics are cancelled"));
+                }
+                _ = tokio::time::sleep(delay) => {}
+            }
+        }
+        if let Some(exception) = &exception_type {
+            let mut status = exception_status(exception, echo_message.as_deref());
+            // Трейлеры задаются до ошибки, как и при успешном ответе: они уезжают с метаданными статуса.
+            for (name, value) in &trails {
+                let Ok(name) = name.parse::<tonic::metadata::MetadataKey<tonic::metadata::Ascii>>()
+                else {
+                    continue;
+                };
+                let Ok(value) =
+                    value.parse::<tonic::metadata::MetadataValue<tonic::metadata::Ascii>>()
+                else {
+                    continue;
+                };
+                status.metadata_mut().insert(name, value);
+            }
+            return Err(status);
+        }
+        if let Some(echo) = &echo_message {
+            tracing::info!("{echo}");
+        } else {
+            tracing::debug!("the network request diagnostics succeeded");
+        }
+        let deadline = context.deadline().map(|deadline| {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            SystemTime::now() + left
+        });
+        Ok(NetworkOutcome {
+            response: NetworkRequestResponse {
+                request_headers: headers.into_iter().collect(),
+                dead_line: deadline.map(system_timestamp),
+            },
+            trails: trails.into_iter().collect(),
+        })
+    }
 }
 
 /// Фаза модуля или инстанса в терминах стандартной проверки состояния.
@@ -416,5 +514,19 @@ fn timestamp(value: time::OffsetDateTime) -> prost_types::Timestamp {
     prost_types::Timestamp {
         seconds: value.unix_timestamp(),
         nanos: i32::try_from(value.nanosecond()).unwrap_or(0),
+    }
+}
+
+/// Момент времени protobuf по системному времени.
+fn system_timestamp(value: SystemTime) -> prost_types::Timestamp {
+    match value.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(duration) => prost_types::Timestamp {
+            seconds: i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
+            nanos: i32::try_from(duration.subsec_nanos()).unwrap_or(0),
+        },
+        Err(_) => prost_types::Timestamp {
+            seconds: 0,
+            nanos: 0,
+        },
     }
 }

@@ -3273,6 +3273,7 @@ dependencies = [
  "tokio-stream",
  "tokio-util",
  "tonic",
+ "tonic-prost",
  "tonic-types",
  "tracing",
  "uuid",
@@ -3285,6 +3286,7 @@ dependencies = [
  "async-trait",
  "axum",
  "bytes",
+ "flate2",
  "futures-core",
  "futures-util",
  "http",
@@ -3402,6 +3404,20 @@ dependencies = [
 [[package]]
 name = "redup-bootstrap-testkit"
 version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "redup-abstractions",
+ "redup-bootstrap",
+ "redup-bootstrap-grpc",
+ "redup-config",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tonic",
+ "tracing",
+]
 
 [[package]]
 name = "redup-cliar"
