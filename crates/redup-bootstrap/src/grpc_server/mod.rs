@@ -53,7 +53,20 @@ pub(crate) fn router(routes: tonic::service::Routes, state: State) -> Router {
 }
 
 /// Граница gRPC: контекст, предел, крайний срок, нагрузка, метрики и журнал.
-async fn handle(AxumState(state): AxumState<State>, mut request: Request, next: Next) -> Response {
+async fn handle(
+    AxumState(mut state): AxumState<State>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    // Транскодеру нужны все сведения об ошибке: он сам применяет свою границу раскрытия.
+    if request
+        .extensions()
+        .get::<redup_bootstrap_grpc::InternalCall>()
+        .is_some()
+    {
+        state.exposure = Exposure::Full;
+        state.debug_info = true;
+    }
     let path = request.uri().path().to_owned();
     let method = state.binder.method(&path);
     let opened = request::open(request.headers(), &path, "POST");

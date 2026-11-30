@@ -65,6 +65,17 @@ pub trait GrpcService: tonic::server::NamedService + Clone + Send + Sync + 'stat
     /// одинаковые наборы разных служб одного пакета учитываются один раз.
     const DESCRIPTORS: &'static [u8] = &[];
 
+    /// HTTP-маршруты методов службы из аннотаций `google.api.http`.
+    ///
+    /// Пусто — у службы нет транскодируемых методов.
+    const ROUTES: &'static [crate::HttpRoute] = &[];
+
+    /// Документы OpenAPI пакета контракта.
+    ///
+    /// Пусто — документ не сгенерирован. Одинаковые документы разных служб пакета
+    /// учитываются один раз.
+    const OPENAPI: &'static [crate::OpenApiDocument] = &[];
+
     /// Применить настройки сжатия к серверу службы.
     fn configure(self, compression: &crate::CompressionSettings) -> Self;
 }

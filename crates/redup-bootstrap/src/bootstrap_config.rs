@@ -82,6 +82,7 @@ impl BootstrapConfig {
 
 #[cfg(test)]
 mod tests {
+    use redup_bootstrap_grpc::Exposure;
     use redup_config::{Source, load};
 
     use super::BootstrapConfig;
@@ -96,6 +97,34 @@ mod tests {
         assert!(config.control().oom().is_none());
         let rest = config.rest().expect("the listener is on by default");
         assert_eq!(rest.port(), 8080);
+        assert_eq!(rest.concurrent_requests_limit(), 128);
+        assert_eq!(rest.compression_threshold(), 1024);
+    }
+
+    #[test]
+    fn transcoding_section_is_read() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(
+            directory.path().join("config.yaml"),
+            "bootstrap:\n\
+             \x20 grpc:\n\
+             \x20   host: 127.0.0.1\n\
+             \x20   port: 14200\n\
+             \x20   transcoding:\n\
+             \x20     port: 18081\n\
+             \x20     enableOpenApi: false\n\
+             \x20     removeEnumPrefix: false\n\
+             \x20     errorExposure: full\n",
+        )
+        .expect("the configuration file");
+        let source = Source::directory(directory.path());
+        let loaded = load::<BootstrapConfig>(&source).expect("the configuration is accepted");
+        let grpc = loaded.value.grpc().expect("the gRPC listener");
+        let transcoding = grpc.transcoding().expect("transcoding is on");
+        assert_eq!(transcoding.port(), 18081);
+        assert!(!transcoding.enable_open_api());
+        assert!(!transcoding.remove_enum_prefix());
+        assert_eq!(transcoding.error_exposure(), Exposure::Full);
     }
 
     #[test]

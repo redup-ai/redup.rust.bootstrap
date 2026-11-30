@@ -67,6 +67,8 @@ pub(crate) struct FieldDecl<'a> {
     pub(crate) guid: bool,
     /// Поле размечено `[hash128]`.
     pub(crate) hash: Option<HashField>,
+    /// Поле — словарь `map`.
+    pub(crate) map: bool,
 }
 
 /// Сообщение с разобранными маркерами.
@@ -87,6 +89,10 @@ pub(crate) struct MessageDecl<'a> {
 pub(crate) struct EnumDecl<'a> {
     /// Описание перечисления.
     pub(crate) proto: &'a EnumDescriptorProto,
+    /// Полное имя типа proto без ведущей точки.
+    pub(crate) proto_name: String,
+    /// Комментарий перечисления.
+    pub(crate) comment: Comment,
     /// Путь к перечислению внутри модуля пакета.
     pub(crate) rust_path: String,
     /// Имя типа битовой маски.
@@ -178,6 +184,8 @@ pub(crate) struct ToolDecl {
 pub(crate) struct MethodDecl<'a> {
     /// Описание метода.
     pub(crate) proto: &'a MethodDescriptorProto,
+    /// Комментарий метода.
+    pub(crate) comment: Comment,
     /// Полный путь gRPC.
     pub(crate) path: String,
     /// Инструмент MCP, если метод размечен.
@@ -363,6 +371,7 @@ fn walk_message<'a>(
     let mut fields = Vec::new();
     for (number, field) in message.field.iter().enumerate() {
         let field_path = [path, &[comments::path::FIELD, index_i32(number)]].concat();
+        let map = is_map_field(message, field);
         fields.push(walk_field(
             file,
             package,
@@ -371,6 +380,7 @@ fn walk_message<'a>(
             field,
             &field_path,
             index,
+            map,
             diagnostics,
         ));
     }
@@ -445,6 +455,7 @@ fn walk_field<'a>(
     field: &'a FieldDescriptorProto,
     path: &[i32],
     index: &Index,
+    map: bool,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> FieldDecl<'a> {
     let entity = format!(
@@ -501,7 +512,24 @@ fn walk_field<'a>(
         repeated: field.label() == Label::Repeated,
         guid,
         hash,
+        map,
     }
+}
+
+/// Поле — словарь: повторяющееся сообщение, вложенный тип которого размечен `map_entry`.
+fn is_map_field(message: &DescriptorProto, field: &FieldDescriptorProto) -> bool {
+    if field.r#type() != Type::Message || field.label() != Label::Repeated {
+        return false;
+    }
+    let type_name = field.type_name();
+    let short = type_name.rsplit('.').next().unwrap_or(type_name);
+    message.nested_type.iter().any(|nested| {
+        nested.name() == short
+            && nested
+                .options
+                .as_ref()
+                .is_some_and(|options| options.map_entry())
+    })
 }
 
 /// Обходит перечисление.
@@ -540,6 +568,8 @@ fn walk_enum<'a>(
     }
     enums.push(EnumDecl {
         proto: enumeration,
+        proto_name: display_name(package, ancestors, name),
+        comment: index.get(path),
         rust_path: rust_enum_path(ancestors, name),
         flags_name: flag_name(ancestors, name),
         flag,
@@ -680,6 +710,7 @@ fn walk_method<'a>(
     }
     MethodDecl {
         proto: method,
+        comment,
         path: full_path,
         tool,
         auth,

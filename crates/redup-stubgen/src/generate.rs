@@ -7,6 +7,8 @@ use crate::config::Config;
 use crate::descriptor;
 use crate::diagnostics::{Diagnostic, Severity};
 use crate::error::Error;
+use crate::openapi;
+use crate::routes;
 use crate::scan;
 
 /// Генерирует код по настройке `config`.
@@ -23,6 +25,8 @@ pub(crate) fn generate(config: &Config) -> Result<Vec<Diagnostic>, Error> {
     })?;
     let generated = descriptor::compile(config)?;
     let mut scanned = scan::scan(&generated.set.file, &generated.packages);
+    let mut routed = routes::scan(&generated.bytes, &generated.packages);
+    scanned.diagnostics.append(&mut routed.diagnostics);
     let (errors, warnings): (Vec<_>, Vec<_>) = std::mem::take(&mut scanned.diagnostics)
         .into_iter()
         .partition(|diagnostic| diagnostic.severity == Severity::Error);
@@ -38,7 +42,21 @@ pub(crate) fn generate(config: &Config) -> Result<Vec<Diagnostic>, Error> {
         json: config.json,
         bytes: config.bytes,
     };
-    codegen::write(&paths, &scanned)?;
+    let mut openapi_packages = Vec::new();
+    for package in &scanned.packages {
+        let Some(json) = openapi::render(package, &routed) else {
+            continue;
+        };
+        let file = format!("{}.openapi.json", package.name);
+        std::fs::write(out_dir.join(&file), json).map_err(|error| {
+            Error::with_source(
+                format!("the OpenAPI document '{file}' is not written"),
+                error,
+            )
+        })?;
+        openapi_packages.push(package.name.to_owned());
+    }
+    codegen::write(&paths, &scanned, &routed, &openapi_packages)?;
     if config.json {
         write_json(&out_dir, &generated.bytes, &generated.packages)?;
     }

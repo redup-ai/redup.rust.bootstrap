@@ -104,6 +104,8 @@ struct Inner {
     services: HashMap<&'static str, ServiceInfo>,
     methods: HashMap<&'static str, MethodInfo>,
     descriptors: Vec<Vec<u8>>,
+    http_routes: Vec<crate::HttpRoute>,
+    openapi: Vec<crate::OpenApiDocument>,
 }
 
 impl Binder {
@@ -115,6 +117,8 @@ impl Binder {
                 services: HashMap::new(),
                 methods: HashMap::new(),
                 descriptors: Vec::new(),
+                http_routes: Vec::new(),
+                openapi: Vec::new(),
             })),
             settings,
         }
@@ -134,6 +138,8 @@ impl Binder {
         let name = S::NAME;
         let methods = S::METHODS;
         let descriptors = S::DESCRIPTORS;
+        let http_routes = S::ROUTES;
+        let openapi = S::OPENAPI;
         let service = service.configure(&self.settings.compression);
         let mut inner = lock(&self.inner);
         if inner.services.contains_key(name) {
@@ -148,6 +154,16 @@ impl Binder {
             inner.descriptors.push(descriptors.to_vec());
         }
         inner.routes.add_service(service);
+        inner.http_routes.extend_from_slice(http_routes);
+        for document in openapi {
+            if !inner
+                .openapi
+                .iter()
+                .any(|known| known.name() == document.name())
+            {
+                inner.openapi.push(*document);
+            }
+        }
         for method in methods {
             inner.methods.insert(
                 method.path(),
@@ -217,6 +233,16 @@ impl Binder {
     /// Все зарегистрированные наборы дескрипторов.
     pub fn descriptors(&self) -> Vec<Vec<u8>> {
         lock(&self.inner).descriptors.clone()
+    }
+
+    /// HTTP-маршруты привязанных служб в порядке привязки.
+    pub fn http_routes(&self) -> Vec<crate::HttpRoute> {
+        lock(&self.inner).http_routes.clone()
+    }
+
+    /// Документы OpenAPI пакетов привязанных служб.
+    pub fn openapi_documents(&self) -> Vec<crate::OpenApiDocument> {
+        lock(&self.inner).openapi.clone()
     }
 
     /// Забрать построенные маршруты. Повторный вызов даёт пустой маршрут.

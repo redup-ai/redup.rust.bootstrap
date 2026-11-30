@@ -17,8 +17,10 @@ otlp = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", 
 [dependencies]
 redup-bootstrap-client = { workspace = true }
 redup-bootstrap-grpc = { workspace = true }
+redup-bootstrap-rest = { workspace = true }
 futures-util = "0.3"
 bytes = { workspace = true }
+flate2 = { workspace = true }
 http = { workspace = true }
 http-body = { workspace = true }
 pin-project-lite = { workspace = true }

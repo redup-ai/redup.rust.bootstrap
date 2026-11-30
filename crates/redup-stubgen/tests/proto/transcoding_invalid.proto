@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package stubgen.transcoding.v1;
+
+import "google/api/annotations.proto";
+
+// Служба с неподдерживаемыми HTTP-аннотациями: проверки диагностик.
+service BadService {
+  // Именованное тело не поддерживается.
+  rpc Named(NamedRequest) returns (NamedRequest) {
+    option (google.api.http) = {
+      post: "/v1/named"
+      body: "name"
+    };
+  }
+
+  // Потоковый метод нельзя транскодировать.
+  rpc Stream(NamedRequest) returns (stream NamedRequest) {
+    option (google.api.http) = {
+      get: "/v1/stream"
+    };
+  }
+
+  // Шаблон без ведущего слэша.
+  rpc BadPath(NamedRequest) returns (NamedRequest) {
+    option (google.api.http) = {
+      get: "v1/bad"
+    };
+  }
+}
+
+// Запрос службы.
+message NamedRequest {
+  // Имя.
+  string name = 1;
+}

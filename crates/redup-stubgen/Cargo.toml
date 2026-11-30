@@ -13,7 +13,9 @@ pbjson-build = { workspace = true }
 prost = { workspace = true }
 prost-build = { workspace = true }
 prost-types = { workspace = true }
+prost-reflect = { workspace = true }
 protoc-bin-vendored = { workspace = true }
+serde_json = { workspace = true }
 tonic-prost-build = { workspace = true }
 
 [lints]

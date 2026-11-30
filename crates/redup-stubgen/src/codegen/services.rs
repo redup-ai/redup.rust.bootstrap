@@ -9,7 +9,12 @@ use crate::names::upper_camel;
 use crate::scan::PackageDecl;
 
 /// Пишет реализации `GrpcService` для служб пакета.
-pub(crate) fn render(paths: &OutputPaths<'_>, package: &PackageDecl<'_>) -> String {
+pub(crate) fn render(
+    paths: &OutputPaths<'_>,
+    package: &PackageDecl<'_>,
+    routes: &crate::routes::RouteTable,
+    openapi: bool,
+) -> String {
     let krate = trait_crate(paths.grpc_crate);
     let mut text = String::new();
     text.push_str("// Таблица методов служб и настройка сжатия.\n");
@@ -39,6 +44,40 @@ pub(crate) fn render(paths: &OutputPaths<'_>, package: &PackageDecl<'_>) -> Stri
             );
         }
         text.push_str("    ];\n\n");
+        let service_routes: Vec<&crate::routes::RouteDecl> = service
+            .methods
+            .iter()
+            .filter_map(|method| routes.by_grpc.get(&method.path))
+            .flatten()
+            .collect();
+        if !service_routes.is_empty() {
+            let _ = writeln!(text, "    const ROUTES: &'static [{krate}::HttpRoute] = &[");
+            for route in service_routes {
+                let _ = writeln!(
+                    text,
+                    "        {krate}::HttpRoute::new(\n            \"{}\",\n            \"{}\",\n            \"{}\",\n            \"{}\",\n            \"{}\",\n            \"{}\",\n        ),",
+                    route.method,
+                    route.template,
+                    route.grpc_path,
+                    route.body,
+                    route.request,
+                    route.response,
+                );
+            }
+            text.push_str("    ];\n\n");
+        }
+        if openapi {
+            let _ = writeln!(
+                text,
+                "    const OPENAPI: &'static [{krate}::OpenApiDocument] = &[\n\
+                 \x20       {krate}::OpenApiDocument::new(\n\
+                 \x20           \"{}\",\n\
+                 \x20           include_str!(concat!(env!(\"OUT_DIR\"), \"/{}.openapi.json\")),\n\
+                 \x20       ),\n\
+                 \x20   ];\n",
+                package.name, package.name
+            );
+        }
         text.push_str("    const DESCRIPTORS: &'static [u8] = self::DESCRIPTORS;\n\n");
         let _ = writeln!(
             text,

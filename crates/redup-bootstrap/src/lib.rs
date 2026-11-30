@@ -92,6 +92,7 @@ mod error;
 mod grpc_config;
 mod grpc_server;
 mod halt;
+mod http;
 mod info_source;
 mod init_policy;
 mod instance;

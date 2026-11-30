@@ -8,14 +8,15 @@
 
 ## Состояние
 
-Проект в разработке, опубликованных версий нет. Реализованы крейты `redup-primitives`, `redup-config`,
-`redup-config-derive`, `redup-abstractions`, `redup-stubgen`, `redup-stubgen-runtime`,
-`redup-bootstrap-grpc`, `redup-bootstrap-client` и `redup-bootstrap`. Ядро включает наблюдаемость:
-журнал в двух форматах, метрики Prometheus, нагрузку, страницы `/info` и `/config` и трассировку
-с экспортом OTLP за возможностью `otlp`. Транспорт даёт gRPC-сервер с инфраструктурными службами,
-отражением и контрактом ошибки и фабрику клиентов. Кодогенерация собирает контракт из proto:
-сообщения, клиенты и серверы, таблицу методов, дескрипторы, аксессоры маркеров и манифесты MCP.
-Остальные крейты наполняются по этапам, каждый этап заканчивается публикацией версии.
+Опубликована платформа `0.1.1`; текущая работа — REST и транскодинг (`0.2.0`). Реализованы крейты
+`redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`, `redup-stubgen`,
+`redup-stubgen-runtime`, `redup-bootstrap-grpc`, `redup-bootstrap-client`, `redup-bootstrap-rest`
+и `redup-bootstrap`. Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
+нагрузку, страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`.
+Транспорт даёт gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки, фабрику
+клиентов и транскодинг gRPC в REST с OpenAPI. Кодогенерация собирает контракт из proto: сообщения,
+клиенты и серверы, таблицу методов, маршруты REST, дескрипторы, аксессоры маркеров и манифесты MCP.
+Остальные крейты наполняются по этапам.
 
 ## Состав
 
@@ -24,9 +25,9 @@
 | Примитивы | `redup-primitives`, `redup-abstractions`, `redup-config`, `redup-config-derive` |
 | Кодогенерация | `redup-stubgen`, `redup-stubgen-runtime` |
 | Командная строка | `redup-cliar`, `redup-cliar-mcp` |
-| Транспорт | `redup-bootstrap-grpc`, `redup-bootstrap-client` |
+| Транспорт | `redup-bootstrap-grpc`, `redup-bootstrap-client`, `redup-bootstrap-rest` |
 | Ядро | `redup-bootstrap` |
-| Интеграции | `redup-bootstrap-rest`, `redup-bootstrap-auth`, `redup-bootstrap-mcp`, `redup-bootstrap-sql`, `redup-bootstrap-mq` |
+| Интеграции | `redup-bootstrap-auth`, `redup-bootstrap-mcp`, `redup-bootstrap-sql`, `redup-bootstrap-mq` |
 | Инструменты | `redup-bootstrap-testkit`, `redup-bootstrap-cli` (утилита `bt`) |
 
 Зависимости идут только сверху вниз: интеграции зависят от ядра, ядро от транспорта, транспорт

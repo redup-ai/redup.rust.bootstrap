@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use redup_bootstrap_client::ClientConfig;
 use redup_bootstrap_grpc::{CompressionMode, Exposure};
+use redup_bootstrap_rest::TranscodingConfig;
 use redup_config::{Config, Report};
 
 /// Настройки gRPC инстанса: слушатель, умолчания вызовов, сжатие, ошибки и клиенты.
@@ -29,6 +30,8 @@ pub struct GrpcConfig {
     compression_threshold: u64,
     /// Раскрытие ошибок на порту gRPC.
     errors: ErrorConfig,
+    /// Транскодинг gRPC в REST. `~` выключает поверхность.
+    transcoding: Option<TranscodingConfig>,
     /// Настройки исходящих каналов.
     client: ClientConfig,
 }
@@ -74,6 +77,7 @@ impl Default for GrpcConfig {
             default_compression: CompressionMode::default(),
             compression_threshold: 1024,
             errors: ErrorConfig::default(),
+            transcoding: Some(TranscodingConfig::default()),
             client: ClientConfig::default(),
         }
     }
@@ -118,6 +122,11 @@ impl GrpcConfig {
     /// Настройки ошибок.
     pub fn errors(&self) -> ErrorConfig {
         self.errors
+    }
+
+    /// Настройки транскодинга, если он включён.
+    pub fn transcoding(&self) -> Option<TranscodingConfig> {
+        self.transcoding
     }
 
     /// Настройки клиентов.

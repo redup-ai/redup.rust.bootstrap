@@ -82,6 +82,7 @@ impl generated::trial_server::Trial for TrialService {
                         delay_ms: 0,
                         fail_public: false,
                         fail_internal: false,
+                        color: 0,
                     }))
                     .await
                     .is_err()
@@ -122,6 +123,7 @@ impl generated::trial_server::Trial for TrialService {
             delay_ms: 0,
             fail_public: message.fail_public,
             fail_internal: message.fail_internal,
+            color: 0,
         });
         let metadata = outgoing.metadata_mut();
         if let Ok(value) = context.correlation_id().parse() {

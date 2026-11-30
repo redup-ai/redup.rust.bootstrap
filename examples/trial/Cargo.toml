@@ -38,6 +38,7 @@ tonic-reflection = { workspace = true }
 # Разбор выгрузки `/metrics` и строк журнала в сценариях: независимые разборщики.
 prometheus-parse = { workspace = true }
 serde_json = { workspace = true }
+flate2 = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "process"] }
 

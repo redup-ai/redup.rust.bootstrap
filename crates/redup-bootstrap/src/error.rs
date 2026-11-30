@@ -67,6 +67,11 @@ pub enum Error {
         /// Ошибка привязки инфраструктурных служб.
         source: ModuleError,
     },
+    /// REST-поверхность не собралась: маршруты, дескрипторы или общий порт.
+    Rest {
+        /// Причина.
+        source: ModuleError,
+    },
     /// Телеметрию не удалось завести.
     Telemetry {
         /// Что не удалось: `register the platform metrics`, `start the trace export`.
@@ -110,6 +115,7 @@ impl fmt::Display for Error {
                 write!(f, "the instance cannot {action} in its current state")
             }
             Self::Grpc { source } => write!(f, "the gRPC server failed to start: {source}"),
+            Self::Rest { source } => write!(f, "the REST surface failed to start: {source}"),
             Self::Telemetry { action, source } => {
                 write!(f, "telemetry failed to {action}: {source}")
             }

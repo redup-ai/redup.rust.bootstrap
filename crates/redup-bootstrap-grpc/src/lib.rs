@@ -11,7 +11,10 @@ mod call_context;
 mod compression;
 pub mod contracts;
 mod error;
+mod internal;
 mod method;
+mod openapi;
+mod route;
 pub mod services;
 
 pub use binder::{BindError, Binder, LimitReached, MethodInfo, ServerSettings, ServiceInfo};
@@ -21,7 +24,10 @@ pub use call_context::{
 };
 pub use compression::{CompressionMode, CompressionSettings, above_threshold};
 pub use error::{Details, Error, Exposure, Locale, decorate, details};
+pub use internal::InternalCall;
 pub use method::{CallKind, GrpcService, Method};
+pub use openapi::OpenApiDocument;
+pub use route::HttpRoute;
 pub use services::{
     ControlProvider, HealthProvider, InfoProvider, LogStream, MetricsProvider, PlatformError,
     PlatformServices, bind_platform,

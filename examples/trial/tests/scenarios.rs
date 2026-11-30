@@ -2,6 +2,7 @@
 //! страницы сведений и журнал в двух форматах.
 
 #![cfg(unix)]
+#![allow(clippy::expect_used)]
 
 use std::net::SocketAddr;
 use std::process::Stdio;
@@ -33,6 +34,21 @@ struct Trial {
     output: tokio::sync::mpsc::UnboundedReceiver<String>,
     address: SocketAddr,
     _directory: tempfile::TempDir,
+    _lock: std::fs::File,
+}
+
+/// Межпроцессная очередь: тестовые бинарники trial запускаются параллельно.
+fn lock_trial() -> std::fs::File {
+    let path = std::env::temp_dir().join("redup-trial-tests.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .expect("the trial lock file");
+    file.lock().expect("the trial lock");
+    file
 }
 
 impl Trial {
@@ -50,6 +66,7 @@ async fn start(worker: &str) -> Result<Trial> {
 /// Запускает службу с дополнительными секциями платформы `bootstrap` (отступ — два пробела)
 /// и настройками `worker`; ждёт, пока служба начнёт отвечать на пробу.
 async fn start_with(bootstrap: &str, worker: &str) -> Result<Trial> {
+    let lock = lock_trial();
     let directory = tempfile::tempdir()?;
     let probe = std::net::TcpListener::bind("127.0.0.1:0")?;
     let port = probe.local_addr()?.port();
@@ -89,6 +106,7 @@ async fn start_with(bootstrap: &str, worker: &str) -> Result<Trial> {
         output,
         address,
         _directory: directory,
+        _lock: lock,
     })
 }
 

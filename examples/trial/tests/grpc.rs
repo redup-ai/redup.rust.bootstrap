@@ -32,6 +32,24 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// Предел ожидания запуска службы.
 const STARTUP: Duration = Duration::from_secs(60);
 
+/// Очередь запусков: свободные порты переиспользуются, параллельные службы мешают друг другу.
+static SERIAL: std::sync::OnceLock<std::sync::Arc<tokio::sync::Mutex<()>>> =
+    std::sync::OnceLock::new();
+
+/// Межпроцессная очередь: тестовые бинарники trial запускаются параллельно.
+fn lock_trial() -> std::fs::File {
+    let path = std::env::temp_dir().join("redup-trial-tests.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .expect("the trial lock file");
+    file.lock().expect("the trial lock");
+    file
+}
+
 /// Запущенная служба: процесс, строки журнала и адреса.
 struct Trial {
     child: tokio::process::Child,
@@ -39,6 +57,8 @@ struct Trial {
     _rest: SocketAddr,
     grpc: SocketAddr,
     _directory: tempfile::TempDir,
+    _guard: tokio::sync::OwnedMutexGuard<()>,
+    _lock: std::fs::File,
 }
 
 impl Drop for Trial {
@@ -89,9 +109,16 @@ fn free_port() -> u16 {
 
 /// Запускает службу; `extra` — дополнительные строки секции `grpc` (с отступом четыре пробела).
 async fn start(extra: &str) -> Result<Trial> {
+    let guard = std::sync::Arc::clone(
+        SERIAL.get_or_init(|| std::sync::Arc::new(tokio::sync::Mutex::new(()))),
+    )
+    .lock_owned()
+    .await;
+    let lock = lock_trial();
     let directory = tempfile::tempdir()?;
     let rest = free_port();
     let grpc = free_port();
+    let transcoding = free_port();
     let config = format!(
         "bootstrap:\n\
          \x20 rest:\n\
@@ -100,6 +127,8 @@ async fn start(extra: &str) -> Result<Trial> {
          \x20 grpc:\n\
          \x20   host: 127.0.0.1\n\
          \x20   port: {grpc}\n\
+         \x20   transcoding:\n\
+         \x20     port: {transcoding}\n\
          {extra}\
          \x20 logs:\n\
          \x20   template: json\n\
@@ -122,10 +151,24 @@ async fn start(extra: &str) -> Result<Trial> {
     });
     let grpc = SocketAddr::from(([127, 0, 0, 1], grpc));
     let deadline = tokio::time::Instant::now() + STARTUP;
+    let address = Address::parse(&grpc.to_string()).expect("the address is valid");
+    let context = CallContext::root();
     loop {
-        if let Ok(mut client) = TrialClient::connect(format!("http://{grpc}")).await
+        let ready = if let Ok(mut client) = TrialClient::connect(format!("http://{grpc}")).await
             && client.uni_calling(TrialMessage::default()).await.is_ok()
         {
+            // Слушатель поднимается раньше модулей: ждём, пока служба станет готова.
+            match factory().health(&address) {
+                Ok(mut health) => health
+                    .check(&context, "")
+                    .await
+                    .is_ok_and(|response| response.status == 1),
+                Err(_) => false,
+            }
+        } else {
+            false
+        };
+        if ready {
             break;
         }
         if tokio::time::Instant::now() > deadline {
@@ -140,6 +183,8 @@ async fn start(extra: &str) -> Result<Trial> {
         _rest: rest,
         grpc,
         _directory: directory,
+        _guard: guard,
+        _lock: lock,
     })
 }
 

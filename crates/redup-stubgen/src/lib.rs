@@ -40,6 +40,8 @@ mod error;
 mod generate;
 mod markers;
 mod names;
+mod openapi;
+mod routes;
 mod scan;
 
 pub use crate::config::Config;

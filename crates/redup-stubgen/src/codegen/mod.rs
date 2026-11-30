@@ -16,7 +16,12 @@ mod strip;
 pub(crate) use strip::strip_markers;
 
 /// Пишет все файлы контракта.
-pub(crate) fn write(paths: &OutputPaths<'_>, scanned: &Scanned<'_>) -> Result<(), Error> {
+pub(crate) fn write(
+    paths: &OutputPaths<'_>,
+    scanned: &Scanned<'_>,
+    routes: &crate::routes::RouteTable,
+    openapi: &[String],
+) -> Result<(), Error> {
     for package in &scanned.packages {
         let leaf = format!("{}.markers.rs", package.name);
         write_file(
@@ -27,7 +32,11 @@ pub(crate) fn write(paths: &OutputPaths<'_>, scanned: &Scanned<'_>) -> Result<()
         write_file(&paths.file(&leaf), &manifests::render(package))?;
         if paths.build_server {
             let leaf = format!("{}.services.rs", package.name);
-            write_file(&paths.file(&leaf), &services::render(paths, package))?;
+            let has_openapi = openapi.iter().any(|name| name == package.name);
+            write_file(
+                &paths.file(&leaf),
+                &services::render(paths, package, routes, has_openapi),
+            )?;
         }
     }
     let module = render_module(paths, scanned);

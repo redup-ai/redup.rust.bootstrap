@@ -2,14 +2,32 @@ syntax = "proto3";
 
 package trial.v1;
 
+import "google/api/annotations.proto";
+
 // Служба эталонной службы: одиночный вызов, поток ответов и две ошибки.
 service Trial {
   // Вернуть то же сообщение; задержка и ошибки задаются полями.
-  rpc UniCalling(TrialMessage) returns (TrialMessage);
+  rpc UniCalling(TrialMessage) returns (TrialMessage) {
+    option (google.api.http) = {
+      post: "/v1/trial/uni"
+      body: "*"
+      additional_bindings {
+        get: "/v1/trial/{delay_ms}"
+      }
+      additional_bindings {
+        get: "/v1/trial/query"
+      }
+    };
+  }
   // Поток чисел от `from` до `from + count - 1`.
   rpc CountDown(CountDownRequest) returns (stream TrialMessage);
   // Вернуть ошибку: публичную или внутреннюю, по полю сообщения.
-  rpc Fail(TrialMessage) returns (TrialMessage);
+  rpc Fail(TrialMessage) returns (TrialMessage) {
+    option (google.api.http) = {
+      post: "/v1/trial/fail"
+      body: "*"
+    };
+  }
   // Вызвать службу по адресу и вернуть её ответ или её ошибку.
   rpc Proxy(ProxyRequest) returns (TrialMessage);
 }
@@ -24,6 +42,18 @@ message TrialMessage {
   bool fail_public = 3;
   // Вернуть внутреннюю ошибку.
   bool fail_internal = 4;
+  // Цвет для проверки правил enum в JSON.
+  Color color = 5;
+}
+
+// Цвет эталонного сообщения.
+enum Color {
+  // Цвет не задан.
+  COLOR_UNSPECIFIED = 0;
+  // Тёмно-красный.
+  COLOR_DARK_RED = 1;
+  // Синий.
+  COLOR_BLUE = 2;
 }
 
 // Параметры вызова соседа.

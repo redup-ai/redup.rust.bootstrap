@@ -166,6 +166,38 @@ fn json_projection_is_written() {
     assert!(serde.contains("Deserialize"));
 }
 
+#[test]
+fn routes_and_openapi_are_written() {
+    let (out, result) = generate("annotations.proto");
+    result.expect("the contract is generated");
+    let services = read(out.path(), "stubgen.annotations.v1.services.rs");
+    assert!(services.contains("const ROUTES"), "{services}");
+    assert!(services.contains("\"/v1/values/{id}\""), "{services}");
+    assert!(services.contains("const OPENAPI"), "{services}");
+    assert!(
+        services.contains("stubgen.annotations.v1.openapi.json"),
+        "{services}"
+    );
+    let document = read(out.path(), "stubgen.annotations.v1.openapi.json");
+    let value: serde_json::Value = serde_json::from_str(&document).expect("valid JSON");
+    assert_eq!(value["openapi"], "3.1.0");
+    assert!(value["paths"]["/v1/values/{id}"]["get"].is_object());
+    assert!(value["components"]["schemas"]["stubgen.annotations.v1.GetResponse"].is_object());
+}
+
+#[test]
+fn unsupported_transcoding_is_reported() {
+    let (_, result) = generate("transcoding_invalid.proto");
+    let error = result.expect_err("the contract is rejected");
+    let codes: Vec<&str> = error
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.code)
+        .collect();
+    assert!(codes.contains(&"SG0111"), "{codes:?}\n{error}");
+    assert!(codes.contains(&"SG0112"), "{codes:?}\n{error}");
+}
+
 /// Сравнивает сгенерированный текст с эталоном; `UPDATE_SNAPSHOTS=1` перезаписывает его.
 fn snapshot(actual: &str, name: &str) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

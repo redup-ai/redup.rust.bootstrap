@@ -6,10 +6,12 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::response::IntoResponse as _;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use redup_bootstrap_grpc::{Binder, PlatformServices, bind_platform};
+use redup_bootstrap_grpc::{Binder, OpenApiDocument, PlatformServices, bind_platform};
+use redup_bootstrap_rest::{BuildError, Transcoder, TranscodingConfig};
 
 use crate::apoptosis::Apoptosis;
 use crate::bootstrap_config::BootstrapConfig;
@@ -29,6 +31,22 @@ use crate::telemetry::journal::{Logging, fatal};
 
 /// На столько вырастает цель занятия памяти, когда предел достигнут, а процесс ещё жив.
 const INFLATION_STEP: u64 = 256 * 1024 * 1024;
+
+/// Нативные пути REST-инфраструктуры: с ними не должны перекрываться маршруты транскодинга.
+const NATIVE_PATHS: &[&str] = &[
+    "/readyz",
+    "/health",
+    "/healthz",
+    "/readyz/{name}",
+    "/livez",
+    "/livez/{name}",
+    "/metrics",
+    "/info",
+    "/info/{name}",
+    "/config",
+    "/config/{name}",
+    "/openapi/{file}",
+];
 
 /// Состояние инстанса в жизненном цикле.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,8 +78,54 @@ pub struct Instance {
     halt: Halt,
     listener: Option<Listener>,
     grpc_listener: Option<Listener>,
+    transcoding_listener: Option<Listener>,
     grpc: Binder,
     instance_id: String,
+}
+
+/// Добавляет отдачу документов OpenAPI по `/openapi/{контракт}.json`.
+fn with_openapi(router: axum::Router, documents: Vec<OpenApiDocument>) -> axum::Router {
+    let documents: std::collections::HashMap<&'static str, &'static str> = documents
+        .into_iter()
+        .map(|document| (document.name(), document.json()))
+        .collect();
+    let documents = Arc::new(documents);
+    let handler = move |axum::extract::Path(file): axum::extract::Path<String>| {
+        let documents = Arc::clone(&documents);
+        async move {
+            let Some(name) = file.strip_suffix(".json") else {
+                return (axum::http::StatusCode::NOT_FOUND, "Not found").into_response();
+            };
+            match documents.get(name) {
+                Some(json) => (
+                    [(
+                        axum::http::header::CONTENT_TYPE,
+                        "application/json; charset=utf-8",
+                    )],
+                    *json,
+                )
+                    .into_response(),
+                None => (axum::http::StatusCode::NOT_FOUND, "Not found").into_response(),
+            }
+        }
+    };
+    router.route("/openapi/{file}", axum::routing::get(handler))
+}
+
+/// Запасной обработчик REST: транскодинг получает запросы, не совпавшие с нативными путями.
+fn fallback(
+    transcoder: Arc<Transcoder>,
+) -> impl Fn(
+    axum::extract::Request,
+) -> futures_util::future::BoxFuture<'static, axum::response::Response>
++ Clone
++ Send
++ Sync
++ 'static {
+    move |request| {
+        let transcoder = Arc::clone(&transcoder);
+        Box::pin(async move { transcoder.handle(request).await })
+    }
 }
 
 /// Выполняет точку модуля в отдельной задаче: паника в одной точке не сорвёт остановку остальных.
@@ -108,6 +172,7 @@ impl Instance {
             halt,
             listener: None,
             grpc_listener: None,
+            transcoding_listener: None,
             grpc,
             instance_id,
         }
@@ -159,40 +224,124 @@ impl Instance {
         self.info.set_state(State::Starting);
         self.info.mark_started();
         self.start_load_average();
-        if let Some(rest) = self.config.rest() {
+        let compression = self
+            .config
+            .rest()
+            .map_or(1024, crate::rest_config::RestConfig::compression_threshold);
+        let concurrent_limit = self.config.rest().map_or(
+            128,
+            crate::rest_config::RestConfig::concurrent_requests_limit,
+        );
+        let grpc_config = self.config.grpc().cloned();
+        let grpc_router = match &grpc_config {
+            Some(grpc) => match self.start_grpc(grpc).await {
+                Ok(router) => Some(router),
+                Err(error) => return Err(self.failed(error).await),
+            },
+            None => None,
+        };
+        let transcoding = grpc_config.as_ref().and_then(|grpc| grpc.transcoding());
+        let transcoder = match self.build_transcoder(transcoding, grpc_router.as_ref()) {
+            Ok(transcoder) => transcoder,
+            Err(error) => return Err(self.failed(error).await),
+        };
+        let documents = transcoding
+            .filter(|config| config.enable_open_api())
+            .map(|_| self.grpc.openapi_documents())
+            .filter(|documents| !documents.is_empty());
+        let rest = self.config.rest().cloned();
+        let shared_port = match (&rest, transcoding) {
+            (Some(rest), Some(config)) if transcoder.is_some() && config.port() == rest.port() => {
+                let host = grpc_config
+                    .as_ref()
+                    .map_or("0.0.0.0", crate::grpc_config::GrpcConfig::host);
+                if host != rest.host() {
+                    let error = Error::Rest {
+                        source: Box::new(redup_bootstrap_rest::BuildError::new(format!(
+                            "the gRPC host '{host}' and the REST host '{}' must match on a shared port",
+                            rest.host()
+                        ))),
+                    };
+                    return Err(self.failed(error).await);
+                }
+                true
+            }
+            _ => false,
+        };
+        if let Some(rest) = &rest {
             let routes = Routes {
                 snapshot: self.snapshot_source(),
                 telemetry: Arc::clone(&self.telemetry),
                 info: Arc::clone(&self.info),
             };
-            let listener = Listener::bind(
-                rest.host(),
-                rest.port(),
-                crate::routes::router(routes),
-                "REST",
-            )
-            .await
-            .map_err(|source| Error::Bind {
-                address: format!("{}:{}", rest.host(), rest.port()),
-                source,
-            });
-            match listener {
+            let mut router = crate::routes::router(routes);
+            if let Some(transcoder) = &transcoder {
+                let conflicts = transcoder.conflicts(NATIVE_PATHS);
+                if conflicts.is_empty() {
+                    // Транскодированные маршруты отвечают и на порту REST: так же ведёт себя
+                    // общий HTTP-листенер. Раскрытие ошибок остаётся безопасным.
+                    router = router.fallback(fallback(Arc::clone(transcoder)));
+                    if shared_port && let Some(documents) = &documents {
+                        router = with_openapi(router, documents.clone());
+                    }
+                } else if shared_port {
+                    let mut text = String::new();
+                    for conflict in &conflicts {
+                        text.push_str(&format!(
+                            "\n  '{}' overlaps the native path '{}'",
+                            conflict.route(),
+                            conflict.native()
+                        ));
+                    }
+                    let error = Error::Rest {
+                        source: Box::new(redup_bootstrap_rest::BuildError::new(format!(
+                            "the transcoding routes overlap native REST paths:{text}"
+                        ))),
+                    };
+                    return Err(self.failed(error).await);
+                } else {
+                    tracing::warn!(
+                        routes = ?conflicts
+                            .iter()
+                            .map(|conflict| conflict.route())
+                            .collect::<Vec<_>>(),
+                        "transcoding routes overlap native REST paths: they are served only on \
+                         the transcoding port"
+                    );
+                }
+            }
+            let router = crate::http::wrap(router, compression, concurrent_limit);
+            match Listener::bind(rest.host(), rest.port(), router, "REST").await {
                 Ok(listener) => self.listener = Some(listener),
-                Err(error) => {
-                    tracing::error!(error = %error, "the instance failed to start");
-                    self.release().await;
-                    self.info.set_state(State::Failed);
-                    return Err(error);
+                Err(source) => {
+                    let error = Error::Bind {
+                        address: format!("{}:{}", rest.host(), rest.port()),
+                        source,
+                    };
+                    return Err(self.failed(error).await);
                 }
             }
         }
-        if let Some(grpc) = self.config.grpc().cloned()
-            && let Err(error) = self.start_grpc(&grpc).await
-        {
-            tracing::error!(error = %error, "the instance failed to start");
-            self.release().await;
-            self.info.set_state(State::Failed);
-            return Err(error);
+        if let Some(transcoder) = transcoder.filter(|_| !shared_port) {
+            let port = transcoding.map_or(8081, redup_bootstrap_rest::TranscodingConfig::port);
+            let host = grpc_config
+                .as_ref()
+                .map_or("0.0.0.0", crate::grpc_config::GrpcConfig::host);
+            let mut router = axum::Router::new().fallback(fallback(transcoder));
+            if let Some(documents) = &documents {
+                router = with_openapi(router, documents.clone());
+            }
+            let router = crate::http::wrap(router, compression, concurrent_limit);
+            match Listener::bind(host, port, router, "transcoding").await {
+                Ok(listener) => self.transcoding_listener = Some(listener),
+                Err(source) => {
+                    let error = Error::Bind {
+                        address: format!("{host}:{port}"),
+                        source,
+                    };
+                    return Err(self.failed(error).await);
+                }
+            }
         }
         let entries: Vec<(std::sync::Arc<dyn crate::runtime::Runtime>, &'static str)> = self
             .info
@@ -332,9 +481,59 @@ impl Instance {
         });
     }
 
+    /// Собирает транскодинг, если он включён и есть аннотированные методы.
+    fn build_transcoder(
+        &self,
+        config: Option<TranscodingConfig>,
+        grpc: Option<&axum::Router>,
+    ) -> Result<Option<Arc<Transcoder>>, Error> {
+        let Some(config) = config else {
+            return Ok(None);
+        };
+        let routes = self.grpc.http_routes();
+        if routes.is_empty() {
+            return Ok(None);
+        }
+        let Some(grpc) = grpc else {
+            return Err(Error::Rest {
+                source: Box::new(BuildError::new(
+                    "transcoding is configured, but the grpc section is absent",
+                )),
+            });
+        };
+        let timeout = self
+            .config
+            .grpc()
+            .map_or(std::time::Duration::from_secs(15), |grpc| {
+                grpc.default_time_out()
+            });
+        let transcoder = Transcoder::build(
+            routes,
+            self.grpc.descriptors(),
+            config,
+            grpc.clone(),
+            timeout,
+        )
+        .map_err(|source| Error::Rest {
+            source: Box::new(source),
+        })?;
+        Ok(Some(Arc::new(transcoder)))
+    }
+
+    /// Записывает ошибку запуска, освобождает уже поднятое и переводит инстанс в `Failed`.
+    async fn failed(&mut self, error: Error) -> Error {
+        tracing::error!(error = %error, "the instance failed to start");
+        self.release().await;
+        self.info.set_state(State::Failed);
+        error
+    }
+
     /// Поднимает gRPC-слушатель: привязывает инфраструктурные службы, ставит границу запроса и
-    /// открывает порт.
-    async fn start_grpc(&mut self, config: &crate::grpc_config::GrpcConfig) -> Result<(), Error> {
+    /// открывает порт. Возвращает роутер — его же использует транскодинг без сети.
+    async fn start_grpc(
+        &mut self,
+        config: &crate::grpc_config::GrpcConfig,
+    ) -> Result<axum::Router, Error> {
         let mut names: Vec<String> = self
             .grpc
             .services()
@@ -382,14 +581,14 @@ impl Instance {
             token: self.token.child_token(),
         };
         let router = grpc_server::router(self.grpc.take_routes(), state);
-        let listener = Listener::bind(config.host(), config.port(), router, "gRPC")
+        let listener = Listener::bind(config.host(), config.port(), router.clone(), "gRPC")
             .await
             .map_err(|source| Error::Bind {
                 address: format!("{}:{}", config.host(), config.port()),
                 source,
             })?;
         self.grpc_listener = Some(listener);
-        Ok(())
+        Ok(router)
     }
 
     /// Следит за здоровьем модулей и сообщает подписчикам сведений об изменениях.
@@ -511,6 +710,9 @@ impl Instance {
             listener.shutdown().await;
         }
         if let Some(listener) = self.grpc_listener.take() {
+            listener.shutdown().await;
+        }
+        if let Some(listener) = self.transcoding_listener.take() {
             listener.shutdown().await;
         }
     }
