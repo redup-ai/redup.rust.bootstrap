@@ -1,6 +1,7 @@
 //! Метрики: реестр инстанса и счётчик метрик для модулей.
 
 mod counter;
+mod counter_f64;
 mod error;
 mod family_collector;
 mod gauge;
@@ -18,6 +19,7 @@ mod registry;
 mod tests;
 
 pub use crate::telemetry::metrics::counter::Counter;
+pub(crate) use crate::telemetry::metrics::counter_f64::CounterF64;
 pub use crate::telemetry::metrics::error::MetricError;
 pub use crate::telemetry::metrics::gauge::Gauge;
 pub use crate::telemetry::metrics::histogram::Histogram;

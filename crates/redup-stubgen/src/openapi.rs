@@ -105,6 +105,8 @@ impl<'a> Builder<'a> {
             .get(&normalize(route.request.trim_start_matches('.')))
             .copied();
         let response = self.message_ref(&route.response);
+        let request_body = (route.body == "*" && route.request != "google.protobuf.Empty")
+            .then(|| self.message_ref(route.request.as_str()));
         let text = markers::strip_known_tags(&method.comment.text());
         let (summary, description) = split_comment(&text, method);
         let variables = template_vars(&route.template);
@@ -161,12 +163,12 @@ impl<'a> Builder<'a> {
         if !parameters.is_empty() {
             operation.insert("parameters".to_owned(), Value::Array(parameters));
         }
-        if route.body == "*" && route.request != "google.protobuf.Empty" {
+        if let Some(schema) = request_body {
             operation.insert(
                 "requestBody".to_owned(),
                 json!({
                     "required": true,
-                    "content": { "application/json": { "schema": request_ref(route.request.as_str()) } },
+                    "content": { "application/json": { "schema": schema } },
                 }),
             );
         }
@@ -372,11 +374,6 @@ fn normalize(name: &str) -> String {
 /// Ссылка на схему компонента.
 fn reference(name: &str) -> Value {
     json!({ "$ref": format!("#/components/schemas/{name}") })
-}
-
-/// Ссылка на схему запроса.
-fn request_ref(name: &str) -> Value {
-    reference(name.trim_start_matches('.'))
 }
 
 /// Известные типы proto в форме JSON.

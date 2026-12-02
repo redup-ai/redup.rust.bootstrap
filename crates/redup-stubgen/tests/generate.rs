@@ -183,6 +183,57 @@ fn routes_and_openapi_are_written() {
     assert_eq!(value["openapi"], "3.1.0");
     assert!(value["paths"]["/v1/values/{id}"]["get"].is_object());
     assert!(value["components"]["schemas"]["stubgen.annotations.v1.GetResponse"].is_object());
+    assert_eq!(
+        value["paths"]["/v1/values"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+            ["$ref"],
+        "#/components/schemas/stubgen.annotations.v1.CreateRequest"
+    );
+    assert!(
+        value["components"]["schemas"]["stubgen.annotations.v1.CreateRequest"].is_object(),
+        "{document}"
+    );
+    assert_refs_resolve(&value);
+}
+
+/// Проверяет, что каждая ссылка `$ref` указывает на зарегистрированную схему.
+fn assert_refs_resolve(document: &serde_json::Value) {
+    let schemas = document["components"]["schemas"]
+        .as_object()
+        .expect("the component schemas");
+    let mut references = Vec::new();
+    collect_refs(document, &mut references);
+    for reference in references {
+        let name = reference
+            .strip_prefix("#/components/schemas/")
+            .unwrap_or_else(|| panic!("unexpected $ref form: {reference}"));
+        assert!(
+            schemas.contains_key(name),
+            "unresolved $ref {reference} in {document}"
+        );
+    }
+}
+
+/// Собирает значения `$ref` рекурсивно.
+fn collect_refs(value: &serde_json::Value, references: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Object(object) => {
+            for (key, item) in object {
+                if key == "$ref" {
+                    if let Some(reference) = item.as_str() {
+                        references.push(reference.to_owned());
+                    }
+                } else {
+                    collect_refs(item, references);
+                }
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                collect_refs(item, references);
+            }
+        }
+        _ => {}
+    }
 }
 
 #[test]

@@ -9,22 +9,20 @@ use crate::telemetry::histogram_config::HistogramConfig;
 use crate::telemetry::load::{Load, LoadKind};
 use crate::telemetry::load_weights::LoadWeights;
 use crate::telemetry::metrics::process::Process;
-use crate::telemetry::metrics::{Counter, Gauge, Histogram, Labels, MetricError, Registry};
+use crate::telemetry::metrics::{
+    Counter, CounterF64, Gauge, Histogram, Labels, MetricError, Registry,
+};
 use crate::telemetry::metrics_config::MetricsConfig;
 use crate::telemetry::service::Service;
 
-/// Подводимые счётчики: три вида работы, обобщённая нагрузка, её повтор для автоскейлинга и время
-/// процессора.
-const MIRRORED: usize = 6;
+/// Подводимые счётчики: три вида работы, обобщённая нагрузка и её повтор для автоскейлинга.
+const MIRRORED: usize = 5;
 
 /// Место обобщённой нагрузки среди подводимых счётчиков.
 const COMPOSITE: usize = 3;
 
 /// Место повтора обобщённой нагрузки под именем для автоскейлинга.
 const SERVICE: usize = 4;
-
-/// Место времени процессора среди подводимых счётчиков.
-const CPU: usize = 5;
 
 /// Окна скользящих средних: число в названии метрики и слово в описании.
 const WINDOWS: [(&str, &str); 3] = [("1", "минуту"), ("5", "минут"), ("15", "минут")];
@@ -37,7 +35,7 @@ pub(crate) struct Platform {
     averages: [[Gauge; 3]; 3],
     weights: LoadWeights,
     memory: [Gauge; 2],
-    cpu: Counter,
+    cpu: CounterF64,
     started: Gauge,
     threads: Gauge,
     open_fds: Gauge,
@@ -48,6 +46,7 @@ pub(crate) struct Platform {
     grpc_handled: Counter,
     dependency: [Gauge; 2],
     reported: Mutex<[u64; MIRRORED]>,
+    reported_cpu: Mutex<f64>,
 }
 
 /// Зависимость одной метрики: модуль, имя и состояние.
@@ -140,7 +139,7 @@ impl Platform {
                 "Резидентная память процесса, в байтах.",
             )?,
         ];
-        let cpu = registry.counter(
+        let cpu = registry.counter_f64(
             "process_cpu_seconds",
             "Время процессора с момента старта процесса, в секундах.",
         )?;
@@ -178,9 +177,10 @@ impl Platform {
             "Число завершённых входящих gRPC-вызовов по методам и кодам завершения.",
         )?;
         // Счётчики выходят с нулём до первой записи: ряд с нулём читается так же, как с значением.
-        for counter in work.iter().chain(&total).chain([&cpu]) {
+        for counter in work.iter().chain(&total) {
             counter.increment(0);
         }
+        cpu.increment(0.0);
         Ok(Self {
             work,
             total,
@@ -198,6 +198,7 @@ impl Platform {
             grpc_handled,
             dependency,
             reported: Mutex::new([0; MIRRORED]),
+            reported_cpu: Mutex::new(0.0),
         })
     }
 
@@ -282,8 +283,12 @@ impl Platform {
             }
         }
         if let Some(process) = Process::read() {
-            let millis = millis(process.cpu);
-            advance(&self.cpu, &mut reported[CPU], millis);
+            let seconds = process.cpu.as_secs_f64();
+            let mut reported_cpu = lock(&self.reported_cpu);
+            if seconds > *reported_cpu {
+                self.cpu.increment(seconds - *reported_cpu);
+                *reported_cpu = seconds;
+            }
             self.started.set(process.started_at as f64);
             if let Some(threads) = process.threads {
                 self.threads.set(threads as f64);
@@ -342,4 +347,48 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Platform, Process};
+    use crate::telemetry::load::Load;
+    use crate::telemetry::metrics::Registry;
+    use crate::telemetry::metrics_config::MetricsConfig;
+    use crate::telemetry::service::Service;
+
+    #[test]
+    fn process_cpu_is_exposed_in_seconds() {
+        let registry = Registry::new();
+        let platform = Platform::register(
+            &registry,
+            &Service::new("trial", "0.0.0"),
+            &MetricsConfig::default(),
+        )
+        .expect("the platform metrics");
+        let before = Process::read()
+            .expect("the process statistics")
+            .cpu
+            .as_secs_f64();
+        let mut sum = 0u64;
+        for value in 0..5_000_000u64 {
+            sum = sum.wrapping_add(value);
+        }
+        assert!(sum > 0);
+        platform.refresh(&Load::new(), &[]);
+        let after = Process::read()
+            .expect("the process statistics")
+            .cpu
+            .as_secs_f64();
+        let text = registry.render();
+        let value = text
+            .lines()
+            .find_map(|line| line.strip_prefix("process_cpu_seconds_total "))
+            .and_then(|value| value.parse::<f64>().ok())
+            .expect("the CPU counter in the exposition");
+        assert!(
+            value >= before && value <= after + 1e-6,
+            "the CPU counter is not in seconds: {value}, expected {before}..={after}\n{text}"
+        );
+    }
 }

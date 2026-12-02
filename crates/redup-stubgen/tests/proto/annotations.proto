@@ -12,12 +12,26 @@ service AnnotatedService {
       get: "/v1/values/{id}"
     };
   }
+
+  // Создание значения.
+  rpc Create(CreateRequest) returns (GetResponse) {
+    option (google.api.http) = {
+      post: "/v1/values"
+      body: "*"
+    };
+  }
 }
 
 // Запрос чтения.
 message GetRequest {
   // Идентификатор значения.
   string id = 1;
+}
+
+// Запрос создания.
+message CreateRequest {
+  // Значение.
+  string value = 1;
 }
 
 // Ответ чтения.

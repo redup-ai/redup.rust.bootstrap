@@ -10,6 +10,7 @@ use prometheus_client::metrics::family::Family;
 use prometheus_client::registry::Registry as ClientRegistry;
 
 use crate::telemetry::metrics::counter::Counter;
+use crate::telemetry::metrics::counter_f64::{ClientCounterF64, CounterF64};
 use crate::telemetry::metrics::error::MetricError;
 use crate::telemetry::metrics::family_collector::{FamilyCollector, FamilyKind};
 use crate::telemetry::metrics::gauge::{ClientGaugeF64, Gauge};
@@ -52,6 +53,13 @@ impl Registry {
         let family = Family::<Labels, ClientCounter>::default();
         self.register(name, help, FamilyKind::Counter(family.clone()))?;
         Ok(Counter::new(name, family))
+    }
+
+    /// Счётчик с дробным приращением, в тех же единицах, что и значение.
+    pub(crate) fn counter_f64(&self, name: &str, help: &str) -> Result<CounterF64, MetricError> {
+        let family = Family::<Labels, ClientCounterF64>::default();
+        self.register(name, help, FamilyKind::CounterF64(family.clone()))?;
+        Ok(CounterF64::new(family))
     }
 
     /// Выставляемая величина.

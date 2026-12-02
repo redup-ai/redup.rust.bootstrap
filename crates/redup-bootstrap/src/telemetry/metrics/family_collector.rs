@@ -10,6 +10,7 @@ use prometheus_client::metrics::MetricType;
 use prometheus_client::metrics::counter::Counter as ClientCounter;
 use prometheus_client::metrics::family::Family;
 
+use crate::telemetry::metrics::counter_f64::ClientCounterF64;
 use crate::telemetry::metrics::gauge::ClientGaugeF64;
 use crate::telemetry::metrics::histogram::ClientHistogramFamily;
 use crate::telemetry::metrics::instrument::lock_mutex;
@@ -21,6 +22,8 @@ use crate::telemetry::metrics::read::Read;
 pub(crate) enum FamilyKind {
     /// Счётчик.
     Counter(Family<Labels, ClientCounter>),
+    /// Счётчик с дробным приращением.
+    CounterF64(Family<Labels, ClientCounterF64>),
     /// Выставляемая величина.
     Gauge(Family<Labels, ClientGaugeF64>),
     /// Гистограмма.
@@ -44,6 +47,7 @@ impl fmt::Debug for FamilyKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Counter(family) => f.debug_tuple("Counter").field(family).finish(),
+            Self::CounterF64(family) => f.debug_tuple("CounterF64").field(family).finish(),
             Self::Gauge(family) => f.debug_tuple("Gauge").field(family).finish(),
             Self::Histogram(family) => f.debug_tuple("Histogram").field(family).finish(),
             Self::Observable { family, .. } => f
@@ -58,7 +62,7 @@ impl FamilyKind {
     /// Вид метрики для описания семейства.
     fn metric_type(&self) -> MetricType {
         match self {
-            Self::Counter(_) => MetricType::Counter,
+            Self::Counter(_) | Self::CounterF64(_) => MetricType::Counter,
             Self::Gauge(_) | Self::Observable { .. } => MetricType::Gauge,
             Self::Histogram(_) => MetricType::Histogram,
         }
@@ -89,7 +93,7 @@ impl FamilyCollector {
     /// Имя семейства в выгрузке: у счётчика описание и тип идут под именем с `_total`.
     pub(crate) fn exposition_name(&self) -> String {
         match self.kind {
-            FamilyKind::Counter(_) => format!("{}_total", self.name),
+            FamilyKind::Counter(_) | FamilyKind::CounterF64(_) => format!("{}_total", self.name),
             _ => self.name.clone(),
         }
     }
@@ -143,6 +147,7 @@ impl Collector for FamilyCollector {
             encoder.encode_descriptor(&self.name, &self.help, None, self.kind.metric_type())?;
         match &self.kind {
             FamilyKind::Counter(family) => family.encode(metric_encoder),
+            FamilyKind::CounterF64(family) => family.encode(metric_encoder),
             FamilyKind::Gauge(family) | FamilyKind::Observable { family, .. } => {
                 family.encode(metric_encoder)
             }

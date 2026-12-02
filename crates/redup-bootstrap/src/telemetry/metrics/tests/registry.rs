@@ -46,6 +46,20 @@ fn counter_without_and_with_labels() {
 }
 
 #[test]
+fn fractional_counter_keeps_subsecond_increments() {
+    let registry = Registry::new();
+    let counter = registry
+        .counter_f64("cpu_seconds", "CPU time")
+        .expect("the counter");
+    counter.increment(0.25);
+    counter.increment(0.5);
+
+    let text = registry.render();
+    assert!(text.contains("# TYPE cpu_seconds_total counter"), "{text}");
+    assert_eq!(scalar(&scrape(&text), "cpu_seconds_total"), Some(0.75));
+}
+
+#[test]
 fn gauge_value_is_exposed_with_and_without_labels() {
     let registry = Registry::new();
     let gauge = registry

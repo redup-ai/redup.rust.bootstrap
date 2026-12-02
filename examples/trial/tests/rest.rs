@@ -560,6 +560,15 @@ async fn openapi_document_is_served() -> Result<()> {
     assert_eq!(value["openapi"], "3.1.0");
     assert!(value["paths"]["/v1/trial/uni"]["post"].is_object());
     assert!(value["components"]["schemas"]["trial.v1.TrialMessage"].is_object());
+    assert_eq!(
+        value["paths"]["/v1/trial/echo/blob"]["post"]["requestBody"]["content"]["application/json"]
+            ["schema"]["$ref"],
+        "#/components/schemas/trial.v1.EchoBlobRequest"
+    );
+    assert!(
+        value["components"]["schemas"]["trial.v1.EchoBlobRequest"].is_object(),
+        "the request body schema is not registered"
+    );
     trial.abort();
     Ok(())
 }
