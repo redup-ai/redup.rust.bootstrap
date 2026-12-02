@@ -6,6 +6,7 @@
 
 mod clients;
 mod config;
+mod connector;
 mod error;
 mod factory;
 mod generated_client;

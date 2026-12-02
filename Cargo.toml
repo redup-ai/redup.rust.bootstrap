@@ -110,6 +110,8 @@ serde_json = "1"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 # HTTP-клиент для discovery и JWKS издателя: HTTP/1.1 поверх rustls с корнями webpki.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Соединение gRPC-канала: HTTP-коннектор hyper и обёртка с повторами подключения.
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-legacy", "tokio"] }
 # Base64url без выравнивания: части JWT и отпечатки ключей.
 base64 = "0.23"
 # PostgreSQL: пул соединений и нумерованные миграции схемы. Возможность `migrate` даёт реестр

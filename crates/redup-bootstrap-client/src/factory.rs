@@ -17,6 +17,7 @@ use tracing::Instrument;
 
 use crate::clients::{ControlClient, HealthClient, InfoClient, MetricsClient};
 use crate::config::ClientConfig;
+use crate::connector::RetryingConnector;
 use crate::error::{ClientError, code_name};
 use crate::load::CallLoad;
 use crate::log::ClientLog;
@@ -110,9 +111,23 @@ impl ClientFactory {
             return Ok(channel.clone());
         }
         let endpoint = self.endpoint(address)?;
-        let channel = endpoint.connect_lazy();
+        let connector = RetryingConnector::new(self.calls.settings.channel.connect_timeout());
+        let channel = endpoint.connect_with_connector_lazy(connector);
         lock(&self.inner.channels).insert(address.clone(), channel.clone());
         Ok(channel)
+    }
+
+    /// Копия фабрики с собственным кэшем каналов.
+    ///
+    /// Нужна разовым проверкам: неудачная попытка в проверочном канале не оставляет ошибку в канале
+    /// службы и не влияет на её первый вызов.
+    pub fn detached(&self) -> Self {
+        Self {
+            calls: self.calls.clone(),
+            inner: Arc::new(Inner {
+                channels: Mutex::new(HashMap::new()),
+            }),
+        }
     }
 
     /// Клиент проверки состояния к адресу `address`.
@@ -149,12 +164,6 @@ impl ClientFactory {
         let config = &self.calls.settings.channel;
         let mut endpoint = Endpoint::from_shared(address.uri())
             .map_err(|error| ClientError::from(Status::invalid_argument(error.to_string())))?;
-        // HTTP/2 сам группирует сообщения в кадры; задержка Нейгла только добавляет задержку
-        // малым запросам и ответам (до 40 мс на паре «запрос — подтверждение»).
-        endpoint = endpoint.tcp_nodelay(true);
-        if let Some(timeout) = config.connect_timeout() {
-            endpoint = endpoint.connect_timeout(timeout);
-        }
         if let Some(window) = config.stream_window_size() {
             // Верхняя граница проверена при чтении конфигурации.
             endpoint = endpoint.initial_stream_window_size(window.min(u64::from(u32::MAX)) as u32);

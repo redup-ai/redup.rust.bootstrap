@@ -17,7 +17,8 @@ const SAFE_KEEP_ALIVE: Duration = Duration::from_secs(300);
 #[derive(Debug, Clone, PartialEq, Eq, Config)]
 #[config(validate)]
 pub struct ClientConfig {
-    /// Таймаут установки соединения. `~` — без ограничения.
+    /// Таймаут установки соединения: общий бюджет повторных попыток подключения. `~` — одна
+    /// попытка без ограничения по времени.
     connect_timeout: Option<Duration>,
     /// Сколько держать простаивающее соединение. `~` — умолчание транспорта.
     ///
@@ -39,7 +40,7 @@ pub struct ClientConfig {
 impl Default for ClientConfig {
     fn default() -> Self {
         Self {
-            connect_timeout: Some(Duration::from_secs(15)),
+            connect_timeout: Some(Duration::from_secs(10)),
             idle_timeout: None,
             max_receive_message_size: 1024 * 1024 * 1024,
             max_send_message_size: None,
@@ -177,7 +178,7 @@ mod tests {
         let config = ClientConfig::default();
         assert_eq!(
             config.connect_timeout(),
-            Some(std::time::Duration::from_secs(15))
+            Some(std::time::Duration::from_secs(10))
         );
         assert_eq!(config.max_receive_message_size(), 1024 * 1024 * 1024);
         assert_eq!(config.stream_window_size(), Some(16 * 1024 * 1024));

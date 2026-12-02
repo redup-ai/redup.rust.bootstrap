@@ -3263,6 +3263,8 @@ name = "redup-bootstrap-client"
 version = "0.3.1"
 dependencies = [
  "futures-core",
+ "http",
+ "hyper-util",
  "pin-project-lite",
  "prost",
  "redup-bootstrap-grpc",
@@ -3275,6 +3277,7 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tonic-types",
+ "tower",
  "tracing",
  "uuid",
 ]
