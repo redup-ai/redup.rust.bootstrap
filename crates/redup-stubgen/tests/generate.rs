@@ -55,6 +55,11 @@ fn markers_are_generated() {
     assert!(services.contains("::redup_bootstrap_grpc::CallKind::Unary"));
     assert!(services.contains("::redup_bootstrap_grpc::CallKind::ServerStreaming"));
     assert!(services.contains("const DESCRIPTORS: &'static [u8] = self::DESCRIPTORS;"));
+    assert!(services.contains(
+        "fn configure_limits(self, limits: &::redup_bootstrap_grpc::MessageLimits) -> Self"
+    ));
+    assert!(services.contains(".max_decoding_message_size(limits.max_receive_message_size())"));
+    assert!(services.contains(".max_encoding_message_size(limits.max_send_message_size())"));
 
     let generated = read(out.path(), "stubgen.markers.v1.rs");
     assert!(generated.contains("pub raw_digest: ::prost::alloc::vec::Vec<u8>"));

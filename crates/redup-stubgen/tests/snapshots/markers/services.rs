@@ -1,4 +1,4 @@
-// Таблица методов служб и настройка сжатия.
+// Таблица методов служб, настройка сжатия и пределы сообщений.
 // Файл создан сборкой из proto-файлов; правки будут потеряны.
 
 /// Набор дескрипторов контрактов — для отражения gRPC.
@@ -68,6 +68,10 @@ where
         } else {
             server
         }
+    }
+    fn configure_limits(self, limits: &::redup_bootstrap_grpc::MessageLimits) -> Self {
+        self.max_decoding_message_size(limits.max_receive_message_size())
+            .max_encoding_message_size(limits.max_send_message_size())
     }
 }
 

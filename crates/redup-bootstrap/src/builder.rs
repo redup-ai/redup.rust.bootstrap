@@ -242,6 +242,7 @@ fn settings(config: &BootstrapConfig, instance_id: &str) -> (ServerSettings, Cli
     let server = ServerSettings {
         compression: CompressionSettings::server(grpc.default_compression()),
         concurrent_limit: grpc.concurrent_requests_limit().map(|limit| limit as usize),
+        ..ServerSettings::default()
     };
     let client = ClientSettings {
         channel: grpc.client().clone(),

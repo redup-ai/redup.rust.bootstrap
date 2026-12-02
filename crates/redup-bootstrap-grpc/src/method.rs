@@ -83,4 +83,12 @@ pub trait GrpcService: tonic::server::NamedService + Clone + Send + Sync + 'stat
 
     /// Применить настройки сжатия к серверу службы.
     fn configure(self, compression: &crate::CompressionSettings) -> Self;
+
+    /// Применить пределы принимаемых и отправляемых сообщений.
+    ///
+    /// Реализацию пишет кодогенерация. Значение по умолчанию ничего не меняет: служба,
+    /// собранная без этого метода, продолжает работать.
+    fn configure_limits(self, _limits: &crate::MessageLimits) -> Self {
+        self
+    }
 }

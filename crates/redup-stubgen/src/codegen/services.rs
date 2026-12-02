@@ -1,4 +1,5 @@
-//! Реализация `GrpcService` для серверов пакета: таблица методов, дескрипторы и сжатие.
+//! Реализация `GrpcService` для серверов пакета: таблица методов, дескрипторы, сжатие и пределы
+//! сообщений.
 
 use std::fmt::Write as _;
 
@@ -18,7 +19,7 @@ pub(crate) fn render(
 ) -> String {
     let krate = trait_crate(paths.grpc_crate);
     let mut text = String::new();
-    text.push_str("// Таблица методов служб и настройка сжатия.\n");
+    text.push_str("// Таблица методов служб, настройка сжатия и пределы сообщений.\n");
     text.push_str("// Файл создан сборкой из proto-файлов; правки будут потеряны.\n\n");
     let _ = writeln!(
         text,
@@ -114,6 +115,10 @@ pub(crate) fn render(
              \x20       }} else {{\n\
              \x20           server\n\
              \x20       }}\n\
+             \x20   }}\n\
+             \x20   fn configure_limits(self, limits: &{krate}::MessageLimits) -> Self {{\n\
+             \x20       self.max_decoding_message_size(limits.max_receive_message_size())\n\
+             \x20           .max_encoding_message_size(limits.max_send_message_size())\n\
              \x20   }}\n}}\n\n"
         );
     }

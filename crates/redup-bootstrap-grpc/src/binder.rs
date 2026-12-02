@@ -13,6 +13,7 @@ use tower::Service;
 use redup_stubgen_runtime::AuthMarker;
 
 use crate::compression::CompressionSettings;
+use crate::message_limits::MessageLimits;
 use crate::method::{CallKind, Method};
 
 /// Настройки сервера, действующие на все привязанные службы.
@@ -22,6 +23,8 @@ pub struct ServerSettings {
     pub compression: CompressionSettings,
     /// Предел одновременных вызовов одной службы; `None` — без предела.
     pub concurrent_limit: Option<usize>,
+    /// Пределы принимаемых и отправляемых сообщений.
+    pub message_limits: MessageLimits,
 }
 
 /// Привязанная служба: имя, методы, модуль-владелец и счётчики.
@@ -144,7 +147,9 @@ impl Binder {
         let descriptors = S::DESCRIPTORS;
         let http_routes = S::ROUTES;
         let openapi = S::OPENAPI;
-        let service = service.configure(&self.settings.compression);
+        let service = service
+            .configure(&self.settings.compression)
+            .configure_limits(&self.settings.message_limits);
         let mut inner = lock(&self.inner);
         if inner.services.contains_key(name) {
             return Err(BindError(name));

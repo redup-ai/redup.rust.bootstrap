@@ -242,6 +242,24 @@ async fn health_names_answer_and_unknown_is_not_found() -> Result<()> {
 }
 
 #[tokio::test]
+async fn a_large_message_crosses_the_server_boundary() -> Result<()> {
+    let trial = start("").await?;
+    // Клиентский предел поднят вручную: проверяется приём на сервере.
+    let mut client = TrialClient::connect(format!("http://{}", trial.grpc))
+        .await?
+        .max_decoding_message_size(1024 * 1024 * 1024);
+    let payload = vec![0x5a; 5 * 1024 * 1024];
+    let response = client
+        .uni_calling(TrialMessage {
+            payload: payload.clone(),
+            ..TrialMessage::default()
+        })
+        .await?;
+    assert_eq!(response.into_inner().payload, payload);
+    Ok(())
+}
+
+#[tokio::test]
 async fn instance_id_comes_in_trailers() -> Result<()> {
     let trial = start("").await?;
     let mut health = factory().health(&trial.grpc_address())?;
