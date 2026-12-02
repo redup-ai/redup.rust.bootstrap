@@ -69,12 +69,12 @@ impl Tuning {
 /// `None` и ноль означают «не трогать настройку аллокатора». После успешной установки
 /// неиспользуемая память один раз возвращается операционной системе.
 pub(crate) fn tune(mmap_threshold: Option<u64>) -> Tuning {
-    if !cfg!(target_env = "gnu") {
-        return Tuning::Unsupported;
-    }
     let Some(threshold) = mmap_threshold.filter(|value| *value > 0) else {
         return Tuning::Disabled;
     };
+    if !cfg!(target_env = "gnu") {
+        return Tuning::Unsupported;
+    }
     let Ok(value) = c_int::try_from(threshold) else {
         return Tuning::TooLarge { threshold };
     };
@@ -129,6 +129,7 @@ mod tests {
         assert_eq!(tune(Some(0)), Tuning::Disabled);
     }
 
+    #[cfg(target_env = "gnu")]
     #[test]
     fn value_above_the_allocator_limit_is_rejected() {
         // i32::MAX + 1: значение уже не помещается в параметр `c_int`.
@@ -139,5 +140,11 @@ mod tests {
                 threshold: too_large
             }
         );
+    }
+
+    #[cfg(not(target_env = "gnu"))]
+    #[test]
+    fn tuning_is_unsupported_off_glibc() {
+        assert_eq!(tune(Some(2 * 1024 * 1024)), Tuning::Unsupported);
     }
 }
