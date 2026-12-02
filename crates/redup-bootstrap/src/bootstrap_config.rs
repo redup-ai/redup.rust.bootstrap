@@ -4,6 +4,7 @@ use redup_config::Config;
 
 use crate::control_config::ControlConfig;
 use crate::grpc_config::GrpcConfig;
+use crate::memory_config::MemoryConfig;
 use crate::rest_config::RestConfig;
 use crate::telemetry::{LogsConfig, MetricsConfig, TracingConfig};
 use crate::watchers_config::WatchersConfig;
@@ -17,6 +18,8 @@ pub struct BootstrapConfig {
     watchers: WatchersConfig,
     /// Управление инстансом: остановка и защита от нехватки памяти.
     control: ControlConfig,
+    /// Память процесса: настройка системного аллокатора.
+    memory: MemoryConfig,
     /// REST-слушатель инфраструктурных путей. Нет секции — слушатель выключен.
     rest: Option<RestConfig>,
     /// gRPC-слушатель и клиенты. Нет секции — слушатель выключен, клиенты с умолчаниями.
@@ -34,6 +37,7 @@ impl Default for BootstrapConfig {
         Self {
             watchers: WatchersConfig::default(),
             control: ControlConfig::default(),
+            memory: MemoryConfig::default(),
             rest: Some(RestConfig::default()),
             grpc: None,
             logs: LogsConfig::default(),
@@ -52,6 +56,11 @@ impl BootstrapConfig {
     /// Управление инстансом.
     pub fn control(&self) -> ControlConfig {
         self.control
+    }
+
+    /// Память процесса.
+    pub fn memory(&self) -> MemoryConfig {
+        self.memory
     }
 
     /// REST-слушатель, если включён.
@@ -95,10 +104,26 @@ mod tests {
         assert_eq!(config.watchers().mode(), WatchMode::Once);
         assert_eq!(config.control().drain_timeout().as_secs(), 5);
         assert!(config.control().oom().is_none());
+        assert_eq!(config.memory().mmap_threshold(), Some(2 * 1024 * 1024));
         let rest = config.rest().expect("the listener is on by default");
         assert_eq!(rest.port(), 8080);
         assert_eq!(rest.concurrent_requests_limit(), 128);
         assert_eq!(rest.compression_threshold(), 1024);
+    }
+
+    #[test]
+    fn memory_threshold_is_disabled_by_null_in_the_common_file() {
+        let directory = tempfile::tempdir().expect("a temporary directory");
+        std::fs::write(
+            directory.path().join("config.yaml"),
+            "bootstrap:\n\
+             \x20 memory:\n\
+             \x20   mmapThreshold: ~\n",
+        )
+        .expect("the configuration file");
+        let source = Source::directory(directory.path());
+        let loaded = load::<BootstrapConfig>(&source).expect("the configuration is accepted");
+        assert_eq!(loaded.value.memory().mmap_threshold(), None);
     }
 
     #[test]

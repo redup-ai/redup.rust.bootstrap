@@ -19,6 +19,7 @@ use crate::halt::Halt;
 use crate::http::HttpSurfaces;
 use crate::instance::Instance;
 use crate::link::Link;
+use crate::memory;
 use crate::module::Module;
 use crate::no_settings::NoSettings;
 use crate::stopper::Stopper;
@@ -78,7 +79,10 @@ impl Builder {
             problems,
         })?;
         let config = loaded.value;
+        // Порог аллокатора ставится до телеметрии: её буферы тоже должны подчиняться порогу.
+        let tuning = memory::tune(config.memory().mmap_threshold());
         let telemetry = Telemetry::install(&service, &config)?;
+        tuning.report();
         let warnings = Self::warned("Bootstrap", &loaded.warnings);
         let configs = vec![ConfigRecord::new("Bootstrap", status(&config), warnings)];
         let instance_id = uuid::Uuid::new_v4().to_string();

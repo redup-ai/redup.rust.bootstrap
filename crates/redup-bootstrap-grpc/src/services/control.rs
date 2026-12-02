@@ -62,7 +62,28 @@ impl control_server::Control for ControlService {
         &self,
         request: Request<MemoryDiagnosticsRequest>,
     ) -> Result<Response<MemoryInfo>, Status> {
-        Ok(Response::new(self.provider.memory(request.into_inner())))
+        let request = request.into_inner();
+        let collect = request.collect;
+        let mut info = self.provider.memory(request);
+        if collect {
+            // Освобождение памяти обходит арены аллокатора под локами: уводим его с потока
+            // исполнения, чтобы не задерживать остальные вызовы.
+            let provider = Arc::clone(&self.provider);
+            match tokio::task::spawn_blocking(move || provider.collect_memory()).await {
+                Ok(Some(collection)) => info.current_collection = Some(collection),
+                Ok(None) => {
+                    tracing::debug!(
+                        "the memory collection is skipped: the allocator does not support it"
+                    );
+                }
+                Err(error) => {
+                    return Err(Status::internal(format!(
+                        "the memory collection failed: {error}"
+                    )));
+                }
+            }
+        }
+        Ok(Response::new(info))
     }
 
     async fn dump_requests(
@@ -109,5 +130,126 @@ impl control_server::Control for ControlService {
                 .insert(ResponseTrailers::new(outcome.trails));
         }
         Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::expect_used)]
+
+    use std::collections::BTreeMap;
+
+    use async_trait::async_trait;
+    use prost_types::Duration as ProtoDuration;
+    use tonic::{Request, Status};
+
+    use super::{ControlProvider, ControlService, LogStream};
+    use crate::call_context::CallContext;
+    use crate::contracts::redup::bootstrap::v1::control_server::Control as _;
+    use crate::contracts::redup::bootstrap::v1::{
+        ChangeGlobalLoggingCommand, DumpFilter, HaltCommand, LogLevel, MemoryDiagnosticsRequest,
+        MemoryInfo, NetworkRequestRequest, memory_info,
+    };
+    use crate::diagnostics::{NetworkOutcome, TrafficPayloads};
+    use crate::services::DumpStream;
+
+    /// Провайдер с заданным результатом освобождения памяти.
+    struct FakeControl {
+        collection: Option<memory_info::CollectResult>,
+    }
+
+    #[async_trait]
+    impl ControlProvider for FakeControl {
+        fn halt(&self, _command: HaltCommand) -> Result<(), Status> {
+            Ok(())
+        }
+
+        fn change_logging(&self, _command: ChangeGlobalLoggingCommand) -> Result<(), Status> {
+            Ok(())
+        }
+
+        fn memory(&self, _request: MemoryDiagnosticsRequest) -> MemoryInfo {
+            MemoryInfo {
+                working_set: 1024,
+                ..MemoryInfo::default()
+            }
+        }
+
+        fn collect_memory(&self) -> Option<memory_info::CollectResult> {
+            self.collection
+        }
+
+        fn logs(&self, _min_level: LogLevel) -> LogStream {
+            Box::pin(tokio_stream::empty())
+        }
+
+        fn dump_requests(&self, _filter: DumpFilter) -> Result<DumpStream, Status> {
+            Ok(Box::pin(tokio_stream::empty()))
+        }
+
+        async fn network_request_diagnostics(
+            &self,
+            _request: NetworkRequestRequest,
+            _headers: BTreeMap<String, String>,
+            _context: CallContext,
+        ) -> Result<NetworkOutcome, Status> {
+            Err(Status::unimplemented(
+                "the network diagnostics are not used",
+            ))
+        }
+    }
+
+    /// Служба управления с провайдером, возвращающим `collection`.
+    fn service(collection: Option<memory_info::CollectResult>) -> ControlService {
+        ControlService {
+            provider: std::sync::Arc::new(FakeControl { collection }),
+            traffic: TrafficPayloads::new(),
+        }
+    }
+
+    /// Образец результата освобождения памяти.
+    fn sample_collection() -> memory_info::CollectResult {
+        memory_info::CollectResult {
+            collected: 4096,
+            elapsed: Some(ProtoDuration {
+                seconds: 0,
+                nanos: 125_000,
+            }),
+        }
+    }
+
+    #[tokio::test]
+    async fn requested_collection_is_reported() {
+        let expected = sample_collection();
+        let service = service(Some(expected));
+        let info = service
+            .memory_diagnostics(Request::new(MemoryDiagnosticsRequest { collect: true }))
+            .await
+            .expect("the diagnostics are served")
+            .into_inner();
+        assert_eq!(info.current_collection, Some(expected));
+        assert_eq!(info.working_set, 1024);
+    }
+
+    #[tokio::test]
+    async fn collection_is_absent_when_not_requested() {
+        let service = service(Some(sample_collection()));
+        let info = service
+            .memory_diagnostics(Request::new(MemoryDiagnosticsRequest { collect: false }))
+            .await
+            .expect("the diagnostics are served")
+            .into_inner();
+        assert!(info.current_collection.is_none());
+    }
+
+    #[tokio::test]
+    async fn unsupported_collection_leaves_the_field_empty() {
+        let service = service(None);
+        let info = service
+            .memory_diagnostics(Request::new(MemoryDiagnosticsRequest { collect: true }))
+            .await
+            .expect("the diagnostics are served")
+            .into_inner();
+        assert!(info.current_collection.is_none());
     }
 }

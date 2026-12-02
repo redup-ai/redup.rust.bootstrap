@@ -23,7 +23,7 @@ use crate::call_context::CallContext;
 use crate::contracts::grpc::health::v1::health_check_response::ServingStatus;
 use crate::contracts::redup::bootstrap::v1::{
     ChangeGlobalLoggingCommand, DumpFilter, DumpedRequest, HaltCommand, InstanceInfo, LogLevel,
-    LogMessage, MemoryDiagnosticsRequest, MemoryInfo, NetworkRequestRequest,
+    LogMessage, MemoryDiagnosticsRequest, MemoryInfo, NetworkRequestRequest, memory_info,
 };
 use crate::diagnostics::NetworkOutcome;
 
@@ -74,6 +74,13 @@ pub trait ControlProvider: Send + Sync {
 
     /// Состояние памяти процесса.
     fn memory(&self, request: MemoryDiagnosticsRequest) -> MemoryInfo;
+
+    /// Возвращает неиспользуемую память процесса операционной системе.
+    ///
+    /// `None` — платформа не умеет освобождать память: аллокатор не glibc.
+    fn collect_memory(&self) -> Option<memory_info::CollectResult> {
+        None
+    }
 
     /// Поток сообщений журнала уровня не ниже `min_level`.
     fn logs(&self, min_level: LogLevel) -> LogStream;

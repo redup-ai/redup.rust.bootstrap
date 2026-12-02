@@ -17,8 +17,8 @@ use redup_bootstrap_grpc::contracts::grpc::health::v1::{HealthCheckRequest, Heal
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::dump_filter::StatusFlags;
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::network_traffic_request::PayloadProperties;
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::{
-    ChangeGlobalLoggingCommand, DumpFilter, HaltCommand, LogLevel, NetworkRequestRequest,
-    NetworkTrafficRequest,
+    ChangeGlobalLoggingCommand, DumpFilter, HaltCommand, LogLevel, MemoryDiagnosticsRequest,
+    NetworkRequestRequest, NetworkTrafficRequest,
 };
 use redup_bootstrap_grpc::{CallContext, INSTANCE_HEADER, details};
 use redup_primitives::Address;
@@ -449,6 +449,32 @@ async fn the_deadline_is_enforced_on_the_server() -> Result<()> {
     // Запись в журнал на стороне сервера зависит от момента закрытия потока и проверяется
     // сценариями ошибок; здесь важно, что вызов не дошёл до успешного ответа.
     assert_eq!(error.code(), tonic::Code::Cancelled);
+    Ok(())
+}
+
+#[tokio::test]
+async fn memory_diagnostics_collects_on_request() -> Result<()> {
+    let trial = start("").await?;
+    let mut control = factory().control(&trial.grpc_address())?;
+    let context = CallContext::root();
+
+    let info = control
+        .memory_diagnostics(&context, MemoryDiagnosticsRequest { collect: false })
+        .await?;
+    assert!(info.working_set > 0);
+    assert!(info.current_collection.is_none());
+
+    let info = control
+        .memory_diagnostics(&context, MemoryDiagnosticsRequest { collect: true })
+        .await?;
+    assert!(info.working_set > 0);
+    if cfg!(target_env = "gnu") {
+        let collection = info
+            .current_collection
+            .expect("glibc reports the collection result");
+        assert!(collection.collected >= 0);
+        assert!(collection.elapsed.is_some());
+    }
     Ok(())
 }
 

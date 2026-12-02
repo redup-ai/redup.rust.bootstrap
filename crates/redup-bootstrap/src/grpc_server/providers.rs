@@ -15,6 +15,7 @@ use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::instance_info::{
 use redup_bootstrap_grpc::contracts::redup::bootstrap::v1::{
     ChangeGlobalLoggingCommand, DumpFilter, HaltCommand, InstanceInfo, LogLevel, LogMessage,
     MemoryDiagnosticsRequest, MemoryInfo, NetworkRequestRequest, NetworkRequestResponse,
+    memory_info,
 };
 use redup_bootstrap_grpc::diagnostics::{DumpRegistry, NetworkOutcome, exception_status};
 use redup_bootstrap_grpc::{
@@ -326,12 +327,7 @@ impl ControlProvider for ControlState {
         Ok(())
     }
 
-    fn memory(&self, request: MemoryDiagnosticsRequest) -> MemoryInfo {
-        if request.collect {
-            tracing::warn!(
-                "the memory collection is not supported: the platform uses the system allocator"
-            );
-        }
+    fn memory(&self, _request: MemoryDiagnosticsRequest) -> MemoryInfo {
         MemoryInfo {
             working_set: memory::resident_bytes().unwrap_or(0),
             gc_memory: 0,
@@ -344,6 +340,14 @@ impl ControlProvider for ControlState {
             pinned_object_heap: 0,
             current_collection: None,
         }
+    }
+
+    fn collect_memory(&self) -> Option<memory_info::CollectResult> {
+        let trim = memory::trim()?;
+        Some(memory_info::CollectResult {
+            collected: i64::try_from(trim.collected_bytes()).unwrap_or(i64::MAX),
+            elapsed: Some(duration(trim.elapsed())),
+        })
     }
 
     fn logs(&self, min_level: LogLevel) -> LogStream {

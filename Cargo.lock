@@ -3177,6 +3177,7 @@ dependencies = [
  "http",
  "http-body",
  "http-body-util",
+ "libc",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry-proto",

@@ -20,6 +20,7 @@ redup-bootstrap-grpc = { workspace = true }
 redup-bootstrap-rest = { workspace = true }
 futures-util = "0.3"
 bytes = { workspace = true }
+libc = { workspace = true }
 flate2 = { workspace = true }
 http = { workspace = true }
 http-body = { workspace = true }

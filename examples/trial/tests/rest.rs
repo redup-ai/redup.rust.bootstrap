@@ -259,6 +259,31 @@ async fn shared_port_serves_both_surfaces() -> Result<()> {
 }
 
 #[tokio::test]
+async fn transcoded_body_above_thirty_mebibytes_is_accepted() -> Result<()> {
+    let rest = SocketAddr::from(([127, 0, 0, 1], free_port()?));
+    let grpc = free_port()?;
+    let transcoding = SocketAddr::from(([127, 0, 0, 1], free_port()?));
+    let mut trial = start(&bootstrap(rest.port(), grpc, transcoding.port()), rest).await?;
+
+    // 24 МиБ нулей дают base64 длиной 32 МиБ — заведомо больше 30 МиБ.
+    let payload = "A".repeat(32 * 1024 * 1024);
+    let body = format!("{{\"payload\":\"{payload}\"}}");
+    let reply = request(
+        transcoding,
+        "POST",
+        "/v1/trial/uni",
+        &[("content-type", "application/json")],
+        body.as_bytes(),
+    )
+    .await?;
+    assert_eq!(reply.status, 200, "{}", reply.text());
+    let value: serde_json::Value = serde_json::from_slice(&reply.decoded()?)?;
+    assert_eq!(value["payload"].as_str().map(str::len), Some(payload.len()));
+    trial.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn path_parameter_and_defaults_are_rendered() -> Result<()> {
     let rest = SocketAddr::from(([127, 0, 0, 1], free_port()?));
     let grpc = free_port()?;

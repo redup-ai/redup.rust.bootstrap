@@ -77,7 +77,6 @@
 //! ```
 
 #![deny(missing_docs)]
-#![forbid(unsafe_code)]
 
 mod apoptosis;
 mod bootstrap_config;
@@ -100,6 +99,7 @@ mod instance;
 mod link;
 mod listener;
 mod memory;
+mod memory_config;
 mod module;
 mod no_settings;
 mod oom_config;
@@ -127,6 +127,7 @@ pub use crate::guard::{CallGuard, SurfaceGuard, SurfaceGuardError};
 pub use crate::http::{Http, HttpError};
 pub use crate::instance::{Instance, State};
 pub use crate::link::Link;
+pub use crate::memory_config::MemoryConfig;
 pub use crate::module::Module;
 pub use crate::no_settings::NoSettings;
 pub use crate::oom_config::OomConfig;

@@ -153,10 +153,14 @@ rmcp = { version = "3.12", default-features = false, features = ["server", "tran
 crossterm = { version = "0.29", default-features = false, features = ["events"] }
 # Ширина строки с ANSI-последовательностями: обрезка и выравнивание футера.
 unicode-width = "0.2"
+# Системный аллокатор: порог mmap и возврат неиспользуемой памяти (glibc).
+libc = "0.2"
 
 # Правила для всех крейтов. Крейт подключает их строкой `[lints] workspace = true`.
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# `forbid` ослаблен до `deny`: ядру нужны два вызова glibc (`mallopt` и `malloc_trim`),
+# они помечены `#[allow(unsafe_code)]` с обоснованием; в остальном коде `unsafe` запрещён.
+unsafe_code = "deny"
 missing_docs = "deny"
 unreachable_pub = "warn"
 
