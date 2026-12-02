@@ -7,7 +7,7 @@
 
 ## Состояние
 
-Опубликована платформа `0.3.3`; следующая работа — этап 12 «Пересмотр контрактов». Реализованы
+Опубликована платформа `0.3.4`; следующая работа — этап 12 «Пересмотр контрактов». Реализованы
 этапы 9–11 — командная строка, шлюз MCP, аутентификация, PostgreSQL, RabbitMQ и диагностика инстанса.
 Реализованы крейты `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`,
 `redup-stubgen`, `redup-stubgen-runtime`, `redup-cliar`, `redup-cliar-mcp`, `redup-bootstrap-grpc`,
