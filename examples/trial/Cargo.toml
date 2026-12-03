@@ -8,6 +8,11 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# mimalloc вместо системного аллокатора: включает поддержку в ядре и ставит
+# `#[global_allocator]` в корне библиотеки службы.
+mimalloc = ["dep:mimalloc", "redup-bootstrap/allocator-mimalloc"]
+
 [dependencies]
 futures-core = { workspace = true }
 prost = { workspace = true }
@@ -27,6 +32,7 @@ redup-config = { workspace = true }
 redup-primitives = { workspace = true }
 redup-config-derive = { workspace = true }
 redup-stubgen-runtime = { workspace = true }
+mimalloc = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-util = { workspace = true }
 

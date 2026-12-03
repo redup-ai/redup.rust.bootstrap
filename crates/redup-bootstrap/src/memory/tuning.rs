@@ -1,11 +1,14 @@
-//! Порог mmap системного аллокатора.
+//! Настройка аллокатора: порог mmap системного glibc или выбор mimalloc.
 //!
 //! glibc поднимает порог mmap динамически: после нескольких освобождённых крупных блоков
 //! он доходит до 32 МиБ, и буферы в единицы мегабайт остаются в куче, а не возвращаются
 //! операционной системе. Явный вызов `mallopt` фиксирует порог: выделения выше него идут
 //! через mmap и освобождаются сразу.
 //!
-//! Настройка действует только на glibc; на других платформах вызов пропускается.
+//! При сборке с возможностью `allocator-mimalloc` порог mmap не применяется: памятью
+//! управляет mimalloc, а возврат выполняет `mi_collect` в модуле [`super::trim`].
+//!
+//! Настройка glibc действует только на этой платформе; на других вызов пропускается.
 
 use std::ffi::c_int;
 
@@ -21,6 +24,8 @@ pub(crate) enum Tuning {
     Disabled,
     /// Платформа не на glibc: настройка недоступна.
     Unsupported,
+    /// Служба собрана с mimalloc: порог mmap к нему не применяется.
+    Mimalloc,
     /// Значение не помещается в предел аллокатора.
     TooLarge {
         /// Заданный порог в байтах.
@@ -48,6 +53,11 @@ impl Tuning {
                     "the system allocator mmap threshold is not applied: the platform is not glibc"
                 );
             }
+            Self::Mimalloc => {
+                tracing::info!(
+                    "the mimalloc backend is enabled; the mmap threshold is not applied"
+                );
+            }
             Self::TooLarge { threshold } => {
                 tracing::warn!(
                     threshold,
@@ -69,6 +79,9 @@ impl Tuning {
 /// `None` и ноль означают «не трогать настройку аллокатора». После успешной установки
 /// неиспользуемая память один раз возвращается операционной системе.
 pub(crate) fn tune(mmap_threshold: Option<u64>) -> Tuning {
+    if cfg!(feature = "allocator-mimalloc") {
+        return Tuning::Mimalloc;
+    }
     let Some(threshold) = mmap_threshold.filter(|value| *value > 0) else {
         return Tuning::Disabled;
     };
@@ -111,6 +124,7 @@ fn apply(_threshold: c_int) -> Option<()> {
 mod tests {
     use super::{Tuning, tune};
 
+    #[cfg(not(feature = "allocator-mimalloc"))]
     #[test]
     fn threshold_is_applied_on_glibc() {
         if cfg!(target_env = "gnu") {
@@ -123,13 +137,21 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "allocator-mimalloc"))]
     #[test]
     fn null_and_zero_disable_the_threshold() {
         assert_eq!(tune(None), Tuning::Disabled);
         assert_eq!(tune(Some(0)), Tuning::Disabled);
     }
 
-    #[cfg(target_env = "gnu")]
+    #[cfg(feature = "allocator-mimalloc")]
+    #[test]
+    fn mimalloc_is_reported() {
+        assert_eq!(tune(Some(2 * 1024 * 1024)), Tuning::Mimalloc);
+        assert_eq!(tune(None), Tuning::Mimalloc);
+    }
+
+    #[cfg(all(not(feature = "allocator-mimalloc"), target_env = "gnu"))]
     #[test]
     fn value_above_the_allocator_limit_is_rejected() {
         // i32::MAX + 1: значение уже не помещается в параметр `c_int`.
@@ -142,7 +164,7 @@ mod tests {
         );
     }
 
-    #[cfg(not(target_env = "gnu"))]
+    #[cfg(all(not(feature = "allocator-mimalloc"), not(target_env = "gnu")))]
     #[test]
     fn tuning_is_unsupported_off_glibc() {
         assert_eq!(tune(Some(2 * 1024 * 1024)), Tuning::Unsupported);

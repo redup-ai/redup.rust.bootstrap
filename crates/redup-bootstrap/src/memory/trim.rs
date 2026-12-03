@@ -1,8 +1,10 @@
 //! Возврат неиспользуемой памяти операционной системе.
 //!
-//! `malloc_trim` заставляет glibc вернуть системе свободные страницы кучи. Живые выделения
-//! не затрагиваются, поэтому операцию можно выполнять на ходу — по запросу диагностики.
-//! На других платформах операция недоступна.
+//! По умолчанию используется glibc: `malloc_trim` возвращает системе свободные страницы кучи.
+//! При сборке с возможностью `allocator-mimalloc` вызывается `mi_collect` mimalloc, а на glibc
+//! дополнительно `malloc_trim` — C-библиотеки могут выделять память мимо глобального
+//! аллокатора Rust. Живые выделения не затрагиваются, поэтому операцию можно выполнять
+//! на ходу — по запросу диагностики.
 
 use std::time::Duration;
 
@@ -27,17 +29,12 @@ impl Trim {
 
 /// Возвращает неиспользуемую память аллокатора операционной системе.
 ///
-/// `None` — платформа не на glibc: операция недоступна.
-#[cfg(target_env = "gnu")]
-#[allow(unsafe_code)]
+/// `None` — аллокатор не умеет возвращать память: платформа не на glibc и собрана без mimalloc.
+#[cfg(any(feature = "allocator-mimalloc", target_env = "gnu"))]
 pub(crate) fn trim() -> Option<Trim> {
     let before = super::resident_bytes();
     let started = std::time::Instant::now();
-    // SAFETY: `malloc_trim` — функция glibc; освобождение неиспользуемой памяти безопасно
-    // и не влияет на живые выделения.
-    unsafe {
-        libc::malloc_trim(0);
-    }
+    release();
     let elapsed = started.elapsed();
     let collected_bytes = before
         .zip(super::resident_bytes())
@@ -52,9 +49,38 @@ pub(crate) fn trim() -> Option<Trim> {
     })
 }
 
-#[cfg(not(target_env = "gnu"))]
+#[cfg(all(not(feature = "allocator-mimalloc"), not(target_env = "gnu")))]
 pub(crate) fn trim() -> Option<Trim> {
     None
+}
+
+/// Освобождает неиспользуемую память mimalloc и glibc.
+#[cfg(feature = "allocator-mimalloc")]
+#[allow(unsafe_code)]
+fn release() {
+    // SAFETY: `mi_collect` — функция mimalloc; принудительный сбор свободных страниц безопасен
+    // и не затрагивает живые выделения.
+    unsafe {
+        libmimalloc_sys::mi_collect(true);
+    }
+    // C-библиотеки могут выделять память через glibc, даже когда Rust использует mimalloc.
+    #[cfg(target_env = "gnu")]
+    // SAFETY: `malloc_trim` — функция glibc; освобождение неиспользуемой памяти безопасно
+    // и не влияет на живые выделения.
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
+/// Возвращает неиспользуемую память glibc операционной системе.
+#[cfg(all(not(feature = "allocator-mimalloc"), target_env = "gnu"))]
+#[allow(unsafe_code)]
+fn release() {
+    // SAFETY: `malloc_trim` — функция glibc; освобождение неиспользуемой памяти безопасно
+    // и не влияет на живые выделения.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 #[cfg(test)]
@@ -64,14 +90,16 @@ mod tests {
     use super::trim;
 
     #[test]
-    fn trimming_returns_a_result_on_glibc() {
-        if cfg!(target_env = "gnu") {
-            let result = trim().expect("glibc supports trimming");
+    fn trimming_returns_a_result_when_supported() {
+        if cfg!(feature = "allocator-mimalloc") || cfg!(target_env = "gnu") {
+            let result = trim().expect("the allocator supports trimming");
             println!(
                 "trim collected {} bytes in {:?}",
                 result.collected_bytes(),
                 result.elapsed()
             );
+        } else {
+            assert!(trim().is_none());
         }
     }
 }

@@ -7,12 +7,11 @@
 
 ## Состояние
 
-Опубликована платформа `0.3.4`; следующая работа — этап 12 «Пересмотр контрактов». Реализованы
-этапы 9–11 — командная строка, шлюз MCP, аутентификация, PostgreSQL, RabbitMQ и диагностика инстанса.
+Опубликована платформа `0.4.0`; следующая работа — этап 12 «Пересмотр контрактов». Реализованы
+этапы 9–11 — командная строка, шлюз MCP, аутентификация, PostgreSQL, RabbitMQ и диагностика инстанса; в 0.4.0 добавлен выбор аллокатора при сборке службы (glibc или mimalloc).
 Реализованы крейты `redup-primitives`, `redup-config`, `redup-config-derive`, `redup-abstractions`,
 `redup-stubgen`, `redup-stubgen-runtime`, `redup-cliar`, `redup-cliar-mcp`, `redup-bootstrap-grpc`,
-`redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap-auth`, `redup-bootstrap-mcp`,
-`redup-bootstrap-sql`, `redup-bootstrap-mq`, `redup-bootstrap`, `redup-bootstrap-testkit` и `redup-bootstrap-cli`.
+`redup-bootstrap-client`, `redup-bootstrap-rest`, `redup-bootstrap-auth`, `redup-bootstrap-mcp`, `redup-bootstrap-sql`, `redup-bootstrap-mq`, `redup-bootstrap`, `redup-bootstrap-testkit` и `redup-bootstrap-cli`.
 Ядро включает наблюдаемость: журнал в двух форматах, метрики Prometheus,
 нагрузку, страницы `/info` и `/config` и трассировку с экспортом OTLP за возможностью `otlp`.
 Транспорт даёт gRPC-сервер с инфраструктурными службами, отражением и контрактом ошибки, фабрику
@@ -42,6 +41,7 @@
 |---|---|
 | [Архитектура](docs/architecture.md) | Как устроена платформа и почему так |
 | [Принципы и конвенции](docs/conventions.md) | По каким правилам пишется код, контракты и документация |
+| [Аллокатор](docs/allocator.md) | Системный glibc и mimalloc: выбор при сборке службы |
 | [Контракты](proto/README.md) | Службы `Info`, `Control`, `Metrics`, `Health` |
 | [Эталоны](contracts/README.md) | Внешние форматы: журнал, метрики, тело ошибки |
 | [redup-primitives](crates/redup-primitives/README.md) | Адрес службы, размер, длительность, момент времени, отпечаток, запись для человека |
