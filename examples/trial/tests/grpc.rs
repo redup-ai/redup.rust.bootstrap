@@ -468,10 +468,10 @@ async fn memory_diagnostics_collects_on_request() -> Result<()> {
         .memory_diagnostics(&context, MemoryDiagnosticsRequest { collect: true })
         .await?;
     assert!(info.working_set > 0);
-    if cfg!(target_env = "gnu") {
+    if cfg!(feature = "mimalloc") || cfg!(target_env = "gnu") {
         let collection = info
             .current_collection
-            .expect("glibc reports the collection result");
+            .expect("the allocator reports the collection result");
         assert!(collection.collected >= 0);
         assert!(collection.elapsed.is_some());
     }

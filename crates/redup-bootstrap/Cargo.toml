@@ -13,6 +13,9 @@ categories = ["rust-patterns"]
 [features]
 # Экспорт отрезков трассировки в коллектор по OTLP (секция `bootstrap.tracing`).
 otlp = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:tracing-opentelemetry"]
+# Аллокатор mimalloc: порог mmap не применяется, память возвращает `mi_collect`. Служба
+# включает возможность, подключает крейт `mimalloc` и ставит `#[global_allocator]`.
+allocator-mimalloc = ["dep:libmimalloc-sys"]
 
 [dependencies]
 redup-bootstrap-client = { workspace = true }
@@ -21,6 +24,7 @@ redup-bootstrap-rest = { workspace = true }
 futures-util = "0.3"
 bytes = { workspace = true }
 libc = { workspace = true }
+libmimalloc-sys = { workspace = true, optional = true, features = ["extended"] }
 flate2 = { workspace = true }
 http = { workspace = true }
 http-body = { workspace = true }
