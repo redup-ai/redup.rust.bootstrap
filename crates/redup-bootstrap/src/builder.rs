@@ -80,7 +80,7 @@ impl Builder {
         })?;
         let config = loaded.value;
         // Порог аллокатора ставится до телеметрии: её буферы тоже должны подчиняться порогу.
-        let tuning = memory::tune(config.memory().mmap_threshold());
+        let tuning = memory::tune();
         let telemetry = Telemetry::install(&service, &config)?;
         tuning.report();
         let warnings = Self::warned("Bootstrap", &loaded.warnings);
