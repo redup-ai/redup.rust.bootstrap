@@ -11,7 +11,7 @@ use redup_bootstrap_grpc::{
 };
 use redup_primitives::Address;
 use tonic::metadata::KeyAndValueRef;
-use tonic::transport::{Channel, Endpoint};
+use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
 use tonic::{Request, Response, Status};
 use tracing::Instrument;
 
@@ -68,6 +68,8 @@ pub(crate) struct Calls {
 #[derive(Clone)]
 pub struct ClientFactory {
     pub(crate) calls: Calls,
+    /// Дополнительный корень доверия TLS: только для проверок.
+    pub(crate) extra_root: Option<Certificate>,
     inner: Arc<Inner>,
 }
 
@@ -84,6 +86,7 @@ impl ClientFactory {
                 load,
                 log: Arc::new(ClientLog::new()),
             },
+            extra_root: None,
             inner: Arc::new(Inner {
                 channels: Mutex::new(HashMap::new()),
             }),
@@ -97,16 +100,13 @@ impl ClientFactory {
 
     /// Канал к адресу `address`; новый канал кэшируется.
     ///
+    /// Схема адреса решает, шифруется ли соединение: для `https` и `grpcs` канал проверяет
+    /// сертификат сервера по встроенным корням webpki.
+    ///
     /// # Ошибки
     ///
-    /// TLS (`https`, `grpcs`) пока не поддержан: соединение шифруется транспортом, настроек
-    /// которого у платформы нет.
+    /// [`ClientError`] — адрес или TLS-настройки не приняты транспортом.
     pub fn channel(&self, address: &Address) -> Result<Channel, ClientError> {
-        if address.is_tls() {
-            return Err(ClientError::from(Status::failed_precondition(
-                "TLS connections are not supported by this platform build",
-            )));
-        }
         if let Some(channel) = lock(&self.inner.channels).get(address) {
             return Ok(channel.clone());
         }
@@ -124,6 +124,7 @@ impl ClientFactory {
     pub fn detached(&self) -> Self {
         Self {
             calls: self.calls.clone(),
+            extra_root: self.extra_root.clone(),
             inner: Arc::new(Inner {
                 channels: Mutex::new(HashMap::new()),
             }),
@@ -164,6 +165,11 @@ impl ClientFactory {
         let config = &self.calls.settings.channel;
         let mut endpoint = Endpoint::from_shared(address.uri())
             .map_err(|error| ClientError::from(Status::invalid_argument(error.to_string())))?;
+        if address.is_tls() {
+            endpoint = endpoint
+                .tls_config(self.tls_config())
+                .map_err(|error| ClientError::from(Status::invalid_argument(error.to_string())))?;
+        }
         if let Some(window) = config.stream_window_size() {
             // Верхняя граница проверена при чтении конфигурации.
             endpoint = endpoint.initial_stream_window_size(window.min(u64::from(u32::MAX)) as u32);
@@ -177,6 +183,15 @@ impl ClientFactory {
                 );
         }
         Ok(endpoint)
+    }
+
+    /// TLS-настройки клиента: встроенные корни webpki и, в проверках, дополнительный корень.
+    fn tls_config(&self) -> ClientTlsConfig {
+        let config = ClientTlsConfig::new().with_webpki_roots();
+        match &self.extra_root {
+            Some(root) => config.ca_certificate(root.clone()),
+            None => config,
+        }
     }
 }
 
@@ -390,15 +405,6 @@ mod tests {
 
     use super::{ClientFactory, Settings};
     use crate::load::NoLoad;
-
-    #[test]
-    fn the_factory_rejects_tls_addresses() {
-        let factory = ClientFactory::new(Settings::default(), Arc::new(NoLoad));
-        let error = factory
-            .channel(&Address::parse("grpcs://example.com").expect("the address"))
-            .expect_err("TLS is not supported");
-        assert_eq!(error.code(), tonic::Code::FailedPrecondition);
-    }
 
     #[tokio::test]
     async fn the_same_address_shares_one_channel() {

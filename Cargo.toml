@@ -46,7 +46,7 @@ async-trait = "0.1"
 # для REST и HTTP/2 для gRPC.
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "matched-path", "tokio"] }
 # gRPC: сервер и клиент tonic. Возможность `gzip` — сжатие сообщений.
-tonic = { version = "0.14.9", default-features = false, features = ["transport", "router", "codegen", "gzip", "deflate"] }
+tonic = { version = "0.14.9", default-features = false, features = ["transport", "router", "codegen", "gzip", "deflate", "tls-ring", "tls-webpki-roots"] }
 # Кодек protobuf для tonic.
 tonic-prost = "0.14.9"
 # Типы `google.rpc.Status` и его details: контракт ошибки.

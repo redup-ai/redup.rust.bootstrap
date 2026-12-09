@@ -24,6 +24,9 @@ const COMPOSITE: usize = 3;
 /// Место повтора обобщённой нагрузки под именем для автоскейлинга.
 const SERVICE: usize = 4;
 
+/// Счётчики процессорного времени: всего, пользователя и системы.
+const CPU: usize = 3;
+
 /// Окна скользящих средних: число в названии метрики и слово в описании.
 const WINDOWS: [(&str, &str); 3] = [("1", "минуту"), ("5", "минут"), ("15", "минут")];
 
@@ -35,7 +38,7 @@ pub(crate) struct Platform {
     averages: [[Gauge; 3]; 3],
     weights: LoadWeights,
     memory: [Gauge; 2],
-    cpu: CounterF64,
+    cpu: [CounterF64; CPU],
     started: Gauge,
     threads: Gauge,
     open_fds: Gauge,
@@ -46,7 +49,7 @@ pub(crate) struct Platform {
     grpc_handled: Counter,
     dependency: [Gauge; 2],
     reported: Mutex<[u64; MIRRORED]>,
-    reported_cpu: Mutex<f64>,
+    reported_cpu: Mutex<[f64; CPU]>,
 }
 
 /// Зависимость одной метрики: модуль, имя и состояние.
@@ -139,10 +142,21 @@ impl Platform {
                 "Резидентная память процесса, в байтах.",
             )?,
         ];
-        let cpu = registry.counter_f64(
-            "process_cpu_seconds",
-            "Время процессора с момента старта процесса, в секундах.",
-        )?;
+        let cpu = [
+            registry.counter_f64(
+                "process_cpu_seconds",
+                "Время процессора с момента старта процесса, в секундах.",
+            )?,
+            registry.counter_f64(
+                "process_cpu_user_seconds",
+                "Время процессора в пользовательском режиме с момента старта процесса, \
+                 в секундах.",
+            )?,
+            registry.counter_f64(
+                "process_cpu_system_seconds",
+                "Время процессора в режиме ядра с момента старта процесса, в секундах.",
+            )?,
+        ];
         let started = registry.gauge(
             "process_start_time_seconds",
             "Момент старта процесса, в секундах с начала эпохи.",
@@ -180,7 +194,9 @@ impl Platform {
         for counter in work.iter().chain(&total) {
             counter.increment(0);
         }
-        cpu.increment(0.0);
+        for counter in &cpu {
+            counter.increment(0.0);
+        }
         Ok(Self {
             work,
             total,
@@ -198,7 +214,7 @@ impl Platform {
             grpc_handled,
             dependency,
             reported: Mutex::new([0; MIRRORED]),
-            reported_cpu: Mutex::new(0.0),
+            reported_cpu: Mutex::new([0.0; CPU]),
         })
     }
 
@@ -283,11 +299,16 @@ impl Platform {
             }
         }
         if let Some(process) = Process::read() {
-            let seconds = process.cpu.as_secs_f64();
+            let values = [
+                process.cpu.as_secs_f64(),
+                process.cpu_user.as_secs_f64(),
+                process.cpu_system.as_secs_f64(),
+            ];
             let mut reported_cpu = lock(&self.reported_cpu);
-            if seconds > *reported_cpu {
-                self.cpu.increment(seconds - *reported_cpu);
-                *reported_cpu = seconds;
+            for ((counter, reported), value) in
+                self.cpu.iter().zip(reported_cpu.iter_mut()).zip(values)
+            {
+                advance_f64(counter, reported, value);
             }
             self.started.set(process.started_at as f64);
             if let Some(threads) = process.threads {
@@ -338,6 +359,14 @@ fn advance(counter: &Counter, reported: &mut u64, current: u64) {
     }
 }
 
+/// Переводит дробный счётчик к значению `current`, если оно выросло.
+fn advance_f64(counter: &CounterF64, reported: &mut f64, current: f64) {
+    if current > *reported {
+        counter.increment(current - *reported);
+        *reported = current;
+    }
+}
+
 /// Целое число миллисекунд в длительности.
 fn millis(duration: Duration) -> u64 {
     duration.as_millis().min(u128::from(u64::MAX)) as u64
@@ -366,29 +395,42 @@ mod tests {
             &MetricsConfig::default(),
         )
         .expect("the platform metrics");
-        let before = Process::read()
-            .expect("the process statistics")
-            .cpu
-            .as_secs_f64();
+        let before = Process::read().expect("the process statistics");
         let mut sum = 0u64;
         for value in 0..5_000_000u64 {
             sum = sum.wrapping_add(value);
         }
         assert!(sum > 0);
         platform.refresh(&Load::new(), &[]);
-        let after = Process::read()
-            .expect("the process statistics")
-            .cpu
-            .as_secs_f64();
+        let after = Process::read().expect("the process statistics");
         let text = registry.render();
-        let value = text
-            .lines()
-            .find_map(|line| line.strip_prefix("process_cpu_seconds_total "))
-            .and_then(|value| value.parse::<f64>().ok())
-            .expect("the CPU counter in the exposition");
-        assert!(
-            value >= before && value <= after + 1e-6,
-            "the CPU counter is not in seconds: {value}, expected {before}..={after}\n{text}"
-        );
+        for (metric, before, after) in [
+            (
+                "process_cpu_seconds_total",
+                before.cpu.as_secs_f64(),
+                after.cpu.as_secs_f64(),
+            ),
+            (
+                "process_cpu_user_seconds_total",
+                before.cpu_user.as_secs_f64(),
+                after.cpu_user.as_secs_f64(),
+            ),
+            (
+                "process_cpu_system_seconds_total",
+                before.cpu_system.as_secs_f64(),
+                after.cpu_system.as_secs_f64(),
+            ),
+        ] {
+            let missing = format!("missing {metric} in the exposition:\n{text}");
+            let value = text
+                .lines()
+                .find_map(|line| line.strip_prefix(&format!("{metric} ")))
+                .and_then(|value| value.parse::<f64>().ok())
+                .expect(&missing);
+            assert!(
+                value >= before && value <= after + 1e-6,
+                "{metric} is not in seconds: {value}, expected {before}..={after}\n{text}"
+            );
+        }
     }
 }

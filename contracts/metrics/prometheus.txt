@@ -70,6 +70,12 @@ process_resident_memory_bytes 274563072.0
 # HELP process_cpu_seconds_total Время процессора с момента старта процесса, в секундах.
 # TYPE process_cpu_seconds_total counter
 process_cpu_seconds_total 0
+# HELP process_cpu_user_seconds_total Время процессора в пользовательском режиме с момента старта процесса, в секундах.
+# TYPE process_cpu_user_seconds_total counter
+process_cpu_user_seconds_total 0
+# HELP process_cpu_system_seconds_total Время процессора в режиме ядра с момента старта процесса, в секундах.
+# TYPE process_cpu_system_seconds_total counter
+process_cpu_system_seconds_total 0
 # HELP process_start_time_seconds Момент старта процесса, в секундах с начала эпохи.
 # TYPE process_start_time_seconds gauge
 process_start_time_seconds 1795815300.0

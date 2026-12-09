@@ -72,6 +72,8 @@ mod tests {
     fn converts_cases_like_prost() {
         assert_eq!(snake("FooBarBAZ"), "foo_bar_baz");
         assert_eq!(snake("XMLHttpRequest"), "xml_http_request");
+        assert_eq!(snake("DocId"), "doc_id");
+        assert_eq!(snake("PartHashes"), "part_hashes");
         assert_eq!(upper_camel("http2_enabled"), "Http2Enabled");
         assert_eq!(service_module("Health"), "health_server");
     }
