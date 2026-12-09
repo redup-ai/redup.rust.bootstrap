@@ -3183,7 +3183,7 @@ dependencies = [
 
 [[package]]
 name = "redup-abstractions"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "tokio",
@@ -3192,7 +3192,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3235,7 +3235,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-auth"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3260,7 +3260,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "crossterm",
@@ -3287,7 +3287,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-client"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-core",
  "http",
@@ -3311,7 +3311,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-grpc"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3343,7 +3343,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-mcp"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3372,7 +3372,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-mq"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "futures-util",
  "http",
@@ -3395,7 +3395,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-rest"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "axum",
  "bytes",
@@ -3420,7 +3420,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-sql"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "redup-bootstrap",
  "redup-config",
@@ -3433,7 +3433,7 @@ dependencies = [
 
 [[package]]
 name = "redup-bootstrap-testkit"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -3451,7 +3451,7 @@ dependencies = [
 
 [[package]]
 name = "redup-cliar"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "crossterm",
@@ -3472,7 +3472,7 @@ dependencies = [
 
 [[package]]
 name = "redup-cliar-mcp"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "redup-cliar",
@@ -3487,7 +3487,7 @@ dependencies = [
 
 [[package]]
 name = "redup-config"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "bitflags",
  "redup-config-derive",
@@ -3500,7 +3500,7 @@ dependencies = [
 
 [[package]]
 name = "redup-config-derive"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3509,7 +3509,7 @@ dependencies = [
 
 [[package]]
 name = "redup-primitives"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "proptest",
  "time",
@@ -3517,7 +3517,7 @@ dependencies = [
 
 [[package]]
 name = "redup-stubgen"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "heck",
  "pbjson-build",
@@ -3533,7 +3533,7 @@ dependencies = [
 
 [[package]]
 name = "redup-stubgen-runtime"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "bitflags",
  "redup-primitives",
@@ -4461,7 +4461,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "stubgen-example"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "prost",
  "redup-bootstrap-grpc",
@@ -4960,7 +4960,7 @@ dependencies = [
 
 [[package]]
 name = "trial"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "async-trait",
  "flate2",
