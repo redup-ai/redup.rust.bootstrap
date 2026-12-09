@@ -55,7 +55,7 @@ pub(crate) enum HashField {
 pub(crate) struct FieldDecl<'a> {
     /// Описание поля.
     pub(crate) proto: &'a FieldDescriptorProto,
-    /// Имя поля в Rust.
+    /// Имя поля в Rust: `snake_case`, как у prost.
     pub(crate) rust_name: String,
     /// Комментарий поля.
     pub(crate) comment: Comment,
@@ -508,7 +508,7 @@ fn walk_field<'a>(
     }
     FieldDecl {
         proto: field,
-        rust_name: names::sanitize(field.name()),
+        rust_name: snake(field.name()),
         comment,
         optional: field.proto3_optional()
             || field.type_name() == ".google.protobuf.StringValue"

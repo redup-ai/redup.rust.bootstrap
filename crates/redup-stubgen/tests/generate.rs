@@ -100,6 +100,41 @@ fn markers_are_generated() {
 }
 
 #[test]
+fn field_names_are_snake_case_like_prost() {
+    let (out, result) = generate("field_names.proto");
+    let warnings = result.expect("the contract is generated");
+    assert!(
+        warnings
+            .iter()
+            .all(|warning| warning.code == "SG0103" && warning.severity == Severity::Warning),
+        "unexpected diagnostics: {warnings:?}"
+    );
+    assert_eq!(warnings.len(), 5, "{warnings:?}");
+
+    let generated = read(out.path(), "stubgen.field_names.v1.rs");
+    assert!(generated.contains("pub doc_id:"), "{generated}");
+    assert!(generated.contains("pub content_hash:"), "{generated}");
+
+    let markers = read(out.path(), "stubgen.field_names.v1.markers.rs");
+    for accessor in [
+        "pub fn doc_id_uuid(",
+        "pub fn parent_ids_uuids(",
+        "pub fn content_hash_hash(",
+        "pub fn part_hashes_hashes(",
+    ] {
+        assert!(markers.contains(accessor), "missing {accessor}: {markers}");
+    }
+    assert!(markers.contains("self.doc_id"), "{markers}");
+    assert!(markers.contains("self.content_hash"), "{markers}");
+    assert!(!markers.contains("self.DocId"), "{markers}");
+    assert!(
+        markers.contains("impl ::redup_stubgen_runtime::Dense for Record {}"),
+        "{markers}"
+    );
+    assert!(markers.contains("pub struct ModeFlags: i32 {"), "{markers}");
+}
+
+#[test]
 fn diagnostics_stop_generation() {
     let (out, result) = generate("diagnostics.proto");
     let error = result.expect_err("the contract is rejected");

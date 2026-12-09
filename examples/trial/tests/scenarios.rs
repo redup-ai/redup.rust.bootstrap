@@ -412,6 +412,8 @@ async fn metrics_are_exposed_for_scraping() -> Result<()> {
     assert!(number(&scrape, "mem_working_set_bytes", &[]) > 0.0);
     assert!(number(&scrape, "process_resident_memory_bytes", &[]) > 0.0);
     assert!(number(&scrape, "process_cpu_seconds_total", &[]) >= 0.0);
+    assert!(number(&scrape, "process_cpu_user_seconds_total", &[]) >= 0.0);
+    assert!(number(&scrape, "process_cpu_system_seconds_total", &[]) >= 0.0);
     assert!(number(&scrape, "process_start_time_seconds", &[]) > 1.7e9);
     assert!(number(&scrape, "process_threads", &[]) >= 1.0);
     assert!(number(&scrape, "process_open_fds", &[]) >= 1.0);

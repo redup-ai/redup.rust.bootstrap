@@ -10,7 +10,7 @@ resolver = "3"
 members = ["crates/*", "examples/stubgen", "examples/trial"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 # Минимальная поддерживаемая версия компилятора.
 rust-version = "1.98"
@@ -20,22 +20,22 @@ repository = "https://github.com/redup-ai/redup.rust.bootstrap"
 # Общий список версий зависимостей. Крейт ссылается на него строкой `имя.workspace = true`.
 [workspace.dependencies]
 # Собственный крейт. Версия требования повторяет версию workspace: при релизе меняются обе.
-redup-abstractions = { path = "crates/redup-abstractions", version = "0.4.0" }
-redup-config = { path = "crates/redup-config", version = "0.4.0" }
-redup-bootstrap = { path = "crates/redup-bootstrap", version = "0.4.0" }
-redup-bootstrap-grpc = { path = "crates/redup-bootstrap-grpc", version = "0.4.0" }
-redup-bootstrap-rest = { path = "crates/redup-bootstrap-rest", version = "0.4.0" }
-redup-bootstrap-mcp = { path = "crates/redup-bootstrap-mcp", version = "0.4.0" }
-redup-bootstrap-auth = { path = "crates/redup-bootstrap-auth", version = "0.4.0" }
-redup-bootstrap-sql = { path = "crates/redup-bootstrap-sql", version = "0.4.0" }
-redup-bootstrap-mq = { path = "crates/redup-bootstrap-mq", version = "0.4.0" }
-redup-bootstrap-client = { path = "crates/redup-bootstrap-client", version = "0.4.0" }
-redup-config-derive = { path = "crates/redup-config-derive", version = "0.4.0" }
-redup-primitives = { path = "crates/redup-primitives", version = "0.4.0" }
-redup-stubgen = { path = "crates/redup-stubgen", version = "0.4.0" }
-redup-stubgen-runtime = { path = "crates/redup-stubgen-runtime", version = "0.4.0" }
-redup-cliar = { path = "crates/redup-cliar", version = "0.4.0" }
-redup-cliar-mcp = { path = "crates/redup-cliar-mcp", version = "0.4.0" }
+redup-abstractions = { path = "crates/redup-abstractions", version = "0.5.0" }
+redup-config = { path = "crates/redup-config", version = "0.5.0" }
+redup-bootstrap = { path = "crates/redup-bootstrap", version = "0.5.0" }
+redup-bootstrap-grpc = { path = "crates/redup-bootstrap-grpc", version = "0.5.0" }
+redup-bootstrap-rest = { path = "crates/redup-bootstrap-rest", version = "0.5.0" }
+redup-bootstrap-mcp = { path = "crates/redup-bootstrap-mcp", version = "0.5.0" }
+redup-bootstrap-auth = { path = "crates/redup-bootstrap-auth", version = "0.5.0" }
+redup-bootstrap-sql = { path = "crates/redup-bootstrap-sql", version = "0.5.0" }
+redup-bootstrap-mq = { path = "crates/redup-bootstrap-mq", version = "0.5.0" }
+redup-bootstrap-client = { path = "crates/redup-bootstrap-client", version = "0.5.0" }
+redup-config-derive = { path = "crates/redup-config-derive", version = "0.5.0" }
+redup-primitives = { path = "crates/redup-primitives", version = "0.5.0" }
+redup-stubgen = { path = "crates/redup-stubgen", version = "0.5.0" }
+redup-stubgen-runtime = { path = "crates/redup-stubgen-runtime", version = "0.5.0" }
+redup-cliar = { path = "crates/redup-cliar", version = "0.5.0" }
+redup-cliar-mcp = { path = "crates/redup-cliar-mcp", version = "0.5.0" }
 # Асинхронность платформы — Tokio: каналы состояния и токен отмены в контрактах, сигналы, время
 # и задачи — в ядре. Полную среду исполнения заводит служба.
 tokio = { version = "1.54", default-features = false, features = ["rt", "signal", "time", "sync", "net"] }
@@ -46,7 +46,10 @@ async-trait = "0.1"
 # для REST и HTTP/2 для gRPC.
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "matched-path", "tokio"] }
 # gRPC: сервер и клиент tonic. Возможность `gzip` — сжатие сообщений.
-tonic = { version = "0.14.9", default-features = false, features = ["transport", "router", "codegen", "gzip", "deflate"] }
+tonic = { version = "0.14.9", default-features = false, features = ["transport", "router", "codegen", "gzip", "deflate", "tls-ring", "tls-webpki-roots"] }
+# Криптопровайдер rustls для проверок TLS: при сборке со всеми возможностями включены оба
+# провайдера (ring у tonic, aws-lc-rs у lapin), и его выбирают явно.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # Кодек protobuf для tonic.
 tonic-prost = "0.14.9"
 # Типы `google.rpc.Status` и его details: контракт ошибки.

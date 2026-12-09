@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package stubgen.field_names.v1;
+
+// [dense] A message with field names in PascalCase.
+message Record {
+  // [guid] Record identifier.
+  string DocId = 1;
+  // [guid] Parent record identifiers.
+  repeated string ParentIds = 2;
+  // [hash128] Content digest.
+  bytes ContentHash = 3;
+  // [hash128] Part digests.
+  repeated string PartHashes = 4;
+  // Record mode.
+  Mode Mode = 5;
+}
+
+// [flag] Record modes.
+enum Mode {
+  // No mode.
+  MODE_NONE = 0;
+  // Read mode.
+  MODE_READ = 1;
+}

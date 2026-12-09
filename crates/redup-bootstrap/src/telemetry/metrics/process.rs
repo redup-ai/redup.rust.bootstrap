@@ -10,6 +10,10 @@ const CLOCK_TICKS: u64 = 100;
 pub(crate) struct Process {
     /// Время процессора с момента старта процесса: пользователя и системы.
     pub(crate) cpu: Duration,
+    /// Время процессора в пользовательском режиме с момента старта процесса.
+    pub(crate) cpu_user: Duration,
+    /// Время процессора в режиме ядра с момента старта процесса.
+    pub(crate) cpu_system: Duration,
     /// Момент старта процесса, в секундах с начала эпохи.
     pub(crate) started_at: u64,
     /// Число потоков, если известно.
@@ -37,13 +41,20 @@ impl Process {
             .ok()
             .and_then(|limits| parse_max_fds(&limits));
         Some(Self {
-            cpu: Duration::from_secs_f64(ticks as f64 / CLOCK_TICKS as f64),
+            cpu: from_ticks(ticks),
+            cpu_user: from_ticks(user),
+            cpu_system: from_ticks(system),
             started_at: boot.checked_add(started / CLOCK_TICKS)?,
             threads,
             open_fds: open_fds(),
             max_fds,
         })
     }
+}
+
+/// Длительность по числу тактов счёта времени.
+fn from_ticks(ticks: u64) -> Duration {
+    Duration::from_secs_f64(ticks as f64 / CLOCK_TICKS as f64)
 }
 
 /// Число открытых дескрипторов: записи `/proc/self/fd`. Сама открытая для чтения директория входит
@@ -144,6 +155,9 @@ mod tests {
         let second = Process::read().expect("the process statistics are readable");
         assert!(busy > 0);
         assert!(second.cpu >= first.cpu);
+        assert_eq!(second.cpu, second.cpu_user + second.cpu_system);
+        assert!(second.cpu_user >= first.cpu_user);
+        assert!(second.cpu_system >= first.cpu_system);
         assert_eq!(second.started_at, first.started_at);
         assert!(second.started_at > 1_700_000_000);
         assert!(first.threads.is_some_and(|threads| threads >= 1));

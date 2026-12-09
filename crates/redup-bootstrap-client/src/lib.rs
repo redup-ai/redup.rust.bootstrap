@@ -15,6 +15,9 @@ mod log;
 mod network;
 mod stream;
 
+#[cfg(test)]
+mod tls_tests;
+
 pub use clients::{ControlClient, HealthClient, InfoClient, MetricsClient};
 pub use config::{ClientConfig, KeepAliveConfig, KeepAlivePolicy};
 pub use error::{ClientError, code_name};

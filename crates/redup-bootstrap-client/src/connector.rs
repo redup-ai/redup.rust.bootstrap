@@ -42,7 +42,7 @@ impl RetryingConnector {
     /// Коннектор с общим бюджетом `budget`.
     pub(crate) fn new(budget: Option<Duration>) -> Self {
         let mut inner = HttpConnector::new();
-        // Схему проверяет адрес платформы, а не коннектор: HTTPS платформой пока не поддержан.
+        // Схему решает адрес платформы: для `https` TLS-слой tonic оборачивает это соединение.
         inner.enforce_http(false);
         // HTTP/2 сам группирует сообщения в кадры; задержка Нейгла только добавляет задержку.
         inner.set_nodelay(true);
