@@ -21,16 +21,17 @@ let mut health = ctx.clients().health(&address)?;
 let status = health.check(&CallContext::root(), "").await?;
 ```
 
-Сгенерированный контракт подключается той же фабрикой: она даёт канал, сжатие запросов по
-размеру сообщения и порогу, крайний срок, заголовки, трассировку и учёт нагрузки.
+Сгенерированный контракт подключается той же фабрикой. Клиент, сгенерированный stubgen,
+реализует `CompressionClient`, поэтому `generated_configured` сам применяет сжатие: приём gzip
+всегда, сжатие запросов — по режиму `grpc.compression`. `generated` остаётся для клиентов,
+собранных вручную: кодировки они настраивают сами.
 
 ```rust
-let mut storage = ctx.clients().generated(&address, |channel| {
+let mut storage = ctx.clients().generated_configured(&address, |channel| {
     BlobStorageServiceClient::new(channel)
 })?;
-let request = Request::new(blob);
 let response = storage
-    .unary("AddBlob", &context, request, |mut client, request| async move {
+    .unary("AddBlob", &context, Request::new(blob), |mut client, request| async move {
         client.add_blob(request).await
     })
     .await?;

@@ -116,6 +116,9 @@ impl Config {
     }
 
     /// Писать клиентов tonic.
+    ///
+    /// Клиенты реализуют `CompressionClient` из крейта `grpc_crate`, поэтому клиентская
+    /// сборка требует его в зависимостях.
     #[must_use]
     pub fn build_client(mut self, enabled: bool) -> Self {
         self.build_client = enabled;

@@ -27,7 +27,7 @@ pub use call_context::{
     CHAIN_LEVEL_HEADER, CORRELATION_HEADER, CallContext, INSTANCE_HEADER, TIMEOUT_HEADER,
     TRACEPARENT_HEADER, TRACESTATE_HEADER, TRANSIT_LIMIT, TraceIds,
 };
-pub use compression::{CompressionMode, CompressionSettings, above_threshold};
+pub use compression::{CompressionClient, CompressionMode, CompressionSettings, above_threshold};
 pub use error::{Details, Error, Exposure, Locale, decorate, details};
 pub use in_process::{AlreadySet, InProcess, InProcessError};
 pub use internal::InternalCall;

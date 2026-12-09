@@ -8,7 +8,7 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use redup_bootstrap_grpc::CallContext;
+use redup_bootstrap_grpc::{CallContext, CompressionClient, CompressionSettings};
 use redup_primitives::Address;
 use tonic::transport::Channel;
 use tonic::{Request, Response, Status};
@@ -32,7 +32,8 @@ impl crate::ClientFactory {
     /// Создаёт клиента сгенерированного контракта к адресу `address`.
     ///
     /// Замыкание `build` получает канал фабрики и возвращает готовый сгенерированный клиент;
-    /// в нём же задаются пределы сообщений и принимаемые кодировки сжатия.
+    /// в нём же задаются пределы сообщений и кодировки сжатия. Для клиентов, сгенерированных
+    /// stubgen, есть [`Self::generated_configured`]: там сжатие настраивает фабрика.
     pub fn generated<C>(
         &self,
         address: &Address,
@@ -45,6 +46,45 @@ impl crate::ClientFactory {
             .compression
             .client_requests()
             .then(|| build(channel));
+        Ok(GeneratedClient {
+            calls: self.calls.clone(),
+            plain,
+            compressed,
+            settings,
+        })
+    }
+
+    /// Создаёт клиента сгенерированного контракта и применяет настройки сжатия.
+    ///
+    /// Настройки принимаемых и отправляемых кодировок применяет фабрика через
+    /// [`CompressionClient`]: клиент, сгенерированный stubgen, всегда принимает gzip, а
+    /// сжимает запросы только отдельный экземпляр, когда режим `grpc.compression` это
+    /// разрешает. Замыкание `build` отвечает лишь за сборку клиента и пределы сообщений,
+    /// поэтому забыть `accept_compressed` нельзя.
+    pub fn generated_configured<C>(
+        &self,
+        address: &Address,
+        build: impl Fn(Channel) -> C,
+    ) -> Result<GeneratedClient<C>, ClientError>
+    where
+        C: CompressionClient,
+    {
+        let channel = self.channel(address)?;
+        let settings = Arc::clone(&self.calls.settings);
+        // Принимать gzip клиент обязан всегда: сосед может сжимать ответы по своей настройке.
+        let receiving = CompressionSettings {
+            accept_gzip: true,
+            send_gzip: false,
+        };
+        let sending = CompressionSettings {
+            accept_gzip: true,
+            send_gzip: true,
+        };
+        let plain = build(channel.clone()).configure(&receiving);
+        let compressed = settings
+            .compression
+            .client_requests()
+            .then(|| build(channel).configure(&sending));
         Ok(GeneratedClient {
             calls: self.calls.clone(),
             plain,
@@ -122,6 +162,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicU8, Ordering};
 
+    use redup_bootstrap_grpc::{CompressionClient, CompressionSettings};
     use redup_primitives::Address;
 
     use super::GeneratedClient;
@@ -169,5 +210,49 @@ mod tests {
         let generated = client(&factory);
         assert_eq!(generated.for_message(1_000_000).kind, 0);
         assert_eq!(generated.plain().kind, 0);
+    }
+
+    #[derive(Clone, Default)]
+    struct Configured {
+        accept_gzip: bool,
+        send_gzip: bool,
+    }
+
+    impl CompressionClient for Configured {
+        fn configure(mut self, compression: &CompressionSettings) -> Self {
+            self.accept_gzip = compression.accept_gzip;
+            self.send_gzip = compression.send_gzip;
+            self
+        }
+    }
+
+    fn configured(factory: &ClientFactory) -> GeneratedClient<Configured> {
+        let address = Address::parse("127.0.0.1:4200").expect("the address");
+        factory
+            .generated_configured(&address, |_channel| Configured::default())
+            .expect("the configured client")
+    }
+
+    #[tokio::test]
+    async fn the_configured_client_accepts_gzip_and_sends_by_mode() {
+        let factory = factory(redup_bootstrap_grpc::CompressionMode::ClientRequests);
+        let generated = configured(&factory);
+        let plain = generated.plain();
+        assert!(plain.accept_gzip);
+        assert!(!plain.send_gzip);
+        let compressed = generated.for_message(1_000_000);
+        assert!(compressed.accept_gzip);
+        assert!(compressed.send_gzip);
+    }
+
+    #[tokio::test]
+    async fn compression_off_configures_an_accepting_client_only() {
+        let factory = factory(redup_bootstrap_grpc::CompressionMode::None);
+        let generated = configured(&factory);
+        for message in [0, 1_000_000] {
+            let client = generated.for_message(message);
+            assert!(client.accept_gzip);
+            assert!(!client.send_gzip);
+        }
     }
 }

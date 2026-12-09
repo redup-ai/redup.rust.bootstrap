@@ -8,6 +8,7 @@ use crate::generate::OutputPaths;
 use crate::names::{package_modules, package_path};
 use crate::scan::Scanned;
 
+mod clients;
 mod manifests;
 mod marker_impls;
 mod services;
@@ -37,6 +38,10 @@ pub(crate) fn write(
                 &paths.file(&leaf),
                 &services::render(paths, package, routes, has_openapi),
             )?;
+        }
+        if paths.build_client {
+            let leaf = format!("{}.clients.rs", package.name);
+            write_file(&paths.file(&leaf), &clients::render(paths, package))?;
         }
     }
     let module = render_module(paths, scanned);
@@ -157,6 +162,9 @@ fn render_package(text: &mut String, indent: &str, package: &str, paths: &Output
     }
     include(format!("{package}.markers.rs"));
     include(format!("{package}.manifests.rs"));
+    if paths.build_client {
+        include(format!("{package}.clients.rs"));
+    }
     if paths.build_server {
         include(format!("{package}.services.rs"));
     }

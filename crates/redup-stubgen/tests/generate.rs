@@ -61,6 +61,17 @@ fn markers_are_generated() {
     assert!(services.contains(".max_decoding_message_size(limits.max_receive_message_size())"));
     assert!(services.contains(".max_encoding_message_size(limits.max_send_message_size())"));
 
+    let clients = read(out.path(), "stubgen.markers.v1.clients.rs");
+    assert!(clients.contains(
+        "impl ::redup_bootstrap_grpc::CompressionClient for stub_service_client::StubServiceClient<tonic::transport::Channel>"
+    ));
+    assert!(clients.contains(
+        "fn configure(self, compression: &::redup_bootstrap_grpc::CompressionSettings) -> Self"
+    ));
+    assert!(clients.contains(".accept_compressed(tonic::codec::CompressionEncoding::Gzip)"));
+    assert!(clients.contains(".accept_compressed(tonic::codec::CompressionEncoding::Deflate)"));
+    assert!(clients.contains(".send_compressed(tonic::codec::CompressionEncoding::Gzip)"));
+
     let generated = read(out.path(), "stubgen.markers.v1.rs");
     assert!(generated.contains("pub raw_digest: ::prost::alloc::vec::Vec<u8>"));
 
@@ -95,6 +106,7 @@ fn markers_are_generated() {
 
     snapshot(&module, "markers/contracts.rs");
     snapshot(&services, "markers/services.rs");
+    snapshot(&clients, "markers/clients.rs");
     snapshot(&markers, "markers/markers.rs");
     snapshot(&manifests, "markers/manifests.rs");
 }
