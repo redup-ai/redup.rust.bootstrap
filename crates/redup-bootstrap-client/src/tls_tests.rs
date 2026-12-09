@@ -60,11 +60,20 @@ fn settings() -> Settings {
     }
 }
 
+/// Устанавливает криптопровайдер ring по умолчанию.
+///
+/// При сборке со всеми возможностями включены оба провайдера rustls (ring у tonic, aws-lc-rs
+/// у lapin); серверные настройки tonic в этом случае провайдера не выбирают и паникуют.
+fn install_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 /// Запускает TLS-сервер проверки состояния на свободном порту.
 async fn serve_tls() -> (
     Address,
     tokio::task::JoinHandle<Result<(), tonic::transport::Error>>,
 ) {
+    install_provider();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("the test listener");

@@ -47,6 +47,9 @@ async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "matched-path", "tokio"] }
 # gRPC: сервер и клиент tonic. Возможность `gzip` — сжатие сообщений.
 tonic = { version = "0.14.9", default-features = false, features = ["transport", "router", "codegen", "gzip", "deflate", "tls-ring", "tls-webpki-roots"] }
+# Криптопровайдер rustls для проверок TLS: при сборке со всеми возможностями включены оба
+# провайдера (ring у tonic, aws-lc-rs у lapin), и его выбирают явно.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # Кодек protobuf для tonic.
 tonic-prost = "0.14.9"
 # Типы `google.rpc.Status` и его details: контракт ошибки.
