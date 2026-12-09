@@ -22,6 +22,7 @@ pub struct Config {
     pub(crate) build_server: bool,
     pub(crate) json: bool,
     pub(crate) bytes: bool,
+    pub(crate) well_known_types: bool,
 }
 
 impl Default for Config {
@@ -38,6 +39,7 @@ impl Default for Config {
             build_server: true,
             json: false,
             bytes: false,
+            well_known_types: false,
         }
     }
 }
@@ -144,6 +146,24 @@ impl Config {
     #[must_use]
     pub fn bytes(mut self, enabled: bool) -> Self {
         self.bytes = enabled;
+        self
+    }
+
+    /// Генерировать известные типы `google.protobuf` локально.
+    ///
+    /// По умолчанию prost заменяет обёртки скалярами (`BoolValue` → `bool`), и в сигнатуре
+    /// RPC такой тип превращается в некомпилируемый `super::bool`. Включённый режим пишет
+    /// сообщения `google.protobuf` в модуль контрактов, и сигнатуры ссылаются на них как на
+    /// обычные сообщения. Действует на весь набор файлов конфигурации: `Timestamp`, `Empty`
+    /// и другие известные типы тоже становятся локальными типами `google::protobuf`.
+    /// JSON-проекция (`json`) приоритетнее и включает локальную генерацию сама.
+    ///
+    /// Файл известных типов общий для каталога сборки, поэтому режим включают не более чем
+    /// в одном вызове `Config` на крейт: иначе вызовы с разными наборами импортов затрут
+    /// файл друг друга.
+    #[must_use]
+    pub fn well_known_types(mut self, enabled: bool) -> Self {
+        self.well_known_types = enabled;
         self
     }
 

@@ -24,7 +24,8 @@ pub(crate) fn generate(config: &Config) -> Result<Vec<Diagnostic>, Error> {
         )
     })?;
     let generated = descriptor::compile(config)?;
-    let mut scanned = scan::scan(&generated.set.file, &generated.packages);
+    let well_known = config.json || config.well_known_types;
+    let mut scanned = scan::scan(&generated.set.file, &generated.packages, well_known);
     let mut routed = routes::scan(&generated.bytes, &generated.packages);
     scanned.diagnostics.append(&mut routed.diagnostics);
     let (errors, warnings): (Vec<_>, Vec<_>) = std::mem::take(&mut scanned.diagnostics)
@@ -41,6 +42,7 @@ pub(crate) fn generate(config: &Config) -> Result<Vec<Diagnostic>, Error> {
         build_server: config.build_server,
         json: config.json,
         bytes: config.bytes,
+        well_known_types: config.well_known_types,
     };
     let mut openapi_packages = Vec::new();
     for package in &scanned.packages {
@@ -93,6 +95,8 @@ pub(crate) struct OutputPaths<'a> {
     pub(crate) json: bool,
     /// Хранить поля `bytes` как `bytes::Bytes`.
     pub(crate) bytes: bool,
+    /// Известные типы `google.protobuf` сгенерированы локально.
+    pub(crate) well_known_types: bool,
 }
 
 impl OutputPaths<'_> {

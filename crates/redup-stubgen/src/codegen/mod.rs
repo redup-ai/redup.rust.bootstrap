@@ -64,6 +64,7 @@ fn render_module(paths: &OutputPaths<'_>, scanned: &Scanned<'_>) -> String {
     text.push_str("// Сообщения, клиенты, серверы и маркеры контрактов.\n");
     text.push_str("// Файл создан сборкой из proto-файлов; правки будут потеряны.\n\n");
     root.render(&mut text, "", "", paths);
+    render_well_known_types(&mut text, paths);
     if scanned.packages.len() == 1 {
         let path = package_path(scanned.packages[0].name);
         text.push_str(&format!(
@@ -118,6 +119,28 @@ impl Node {
             text.push_str("}\n\n");
         }
     }
+}
+
+/// Включает локально сгенерированные известные типы `google.protobuf`.
+///
+/// Модуль стоит рядом с пакетами контракта: из них сигнатуры RPC и поля ссылаются на типы
+/// через `super`-путь так же, как на обычные сообщения. Без режима `well_known_types` файла
+/// нет, и вставка пропускается.
+fn render_well_known_types(text: &mut String, paths: &OutputPaths<'_>) {
+    if !paths.well_known_types || !paths.file("google.protobuf.rs").exists() {
+        return;
+    }
+    text.push_str("/// Пакет `google.protobuf`: известные типы, сгенерированные локально.\n");
+    text.push_str("#[allow(missing_docs, unreachable_pub, clippy::all, non_upper_case_globals)]\n");
+    text.push_str("pub mod google {\n");
+    text.push_str("    /// Пакет `google.protobuf`.\n");
+    text.push_str(
+        "    #[allow(missing_docs, unreachable_pub, clippy::all, non_upper_case_globals)]\n",
+    );
+    text.push_str("    pub mod protobuf {\n");
+    text.push_str("        include!(concat!(env!(\"OUT_DIR\"), \"/google.protobuf.rs\"));\n");
+    text.push_str("    }\n");
+    text.push_str("}\n\n");
 }
 
 /// Включает файлы одного пакета.
