@@ -50,6 +50,10 @@ pub(crate) fn compile(config: &Config) -> Result<Generated, Error> {
         // JSON-проекция нуждается в известных типах со своим `serde`.
         prost.compile_well_known_types();
         prost.extern_path(".google.protobuf", "::pbjson_types");
+    } else if config.well_known_types {
+        // Известные типы пишутся в модуль контрактов: ссылки на них в сигнатурах RPC
+        // становятся путями `google::protobuf`, а не внешними скалярными типами.
+        prost.compile_well_known_types();
     }
     tonic_prost_build::configure()
         .out_dir(&out_dir)

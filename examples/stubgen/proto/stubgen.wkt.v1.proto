@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package stubgen.wkt.v1;
+
+import "google/protobuf/wrappers.proto";
+
+// A service with a wrapped answer.
+service IndexService {
+  // Report whether the document is indexed.
+  rpc IsIndexed(IndexRequest) returns (google.protobuf.BoolValue);
+}
+
+// An indexing check request.
+message IndexRequest {
+  // Document identifier.
+  string doc_id = 1;
+}

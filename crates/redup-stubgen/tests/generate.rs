@@ -207,6 +207,80 @@ fn json_projection_is_written() {
 }
 
 #[test]
+fn well_known_types_are_generated_locally() {
+    let out = tempfile::tempdir().expect("the temporary directory");
+    let result = config(out.path(), "wkt.proto")
+        .well_known_types(true)
+        .generate();
+    let warnings = result.expect("the contract is generated");
+    assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+
+    let well_known = read(out.path(), "google.protobuf.rs");
+    assert!(well_known.contains("pub struct BoolValue"), "{well_known}");
+    assert!(
+        well_known.contains("pub struct StringValue"),
+        "{well_known}"
+    );
+
+    let module = read(out.path(), "contracts.rs");
+    assert!(module.contains("pub mod google {"), "{module}");
+    assert!(module.contains("pub mod protobuf {"), "{module}");
+    assert!(
+        module.contains("include!(concat!(env!(\"OUT_DIR\"), \"/google.protobuf.rs\"));"),
+        "{module}"
+    );
+
+    let generated = read(out.path(), "stubgen.wkt.v1.rs");
+    assert!(
+        generated.contains("google::protobuf::BoolValue"),
+        "{generated}"
+    );
+    assert!(!generated.contains("super::bool"), "{generated}");
+    assert!(
+        generated.contains("google::protobuf::StringValue"),
+        "{generated}"
+    );
+
+    // Известные типы не получают маркеров, манифестов и служб: это чужой пакет.
+    for leaf in [
+        "google.protobuf.markers.rs",
+        "google.protobuf.manifests.rs",
+        "google.protobuf.services.rs",
+    ] {
+        assert!(!out.path().join(leaf).exists(), "{leaf} is written");
+    }
+}
+
+#[test]
+fn well_known_scalar_in_rpc_is_reported() {
+    let (out, result) = generate("wkt.proto");
+    let error = result.expect_err("the contract is rejected");
+    let codes: Vec<&str> = error
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.code)
+        .collect();
+    assert!(codes.contains(&"SG0113"), "{codes:?}\n{error}");
+    assert!(
+        error.to_string().contains("enable well_known_types"),
+        "{error}"
+    );
+    assert!(!out.path().join("contracts.rs").exists());
+}
+
+#[test]
+fn json_projection_accepts_well_known_signatures() {
+    let out = tempfile::tempdir().expect("the temporary directory");
+    let result = config(out.path(), "wkt.proto").json(true).generate();
+    result.expect("the contract is generated");
+    let generated = read(out.path(), "stubgen.wkt.v1.rs");
+    assert!(
+        generated.contains("::pbjson_types::BoolValue"),
+        "{generated}"
+    );
+}
+
+#[test]
 fn routes_and_openapi_are_written() {
     let (out, result) = generate("annotations.proto");
     result.expect("the contract is generated");

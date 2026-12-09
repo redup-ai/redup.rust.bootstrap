@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package stubgen.wkt.v1;
+
+import "google/protobuf/wrappers.proto";
+
+// A service with well-known types in signatures.
+service WktService {
+  // Report whether the document is indexed: the answer is a wrapped bool.
+  rpc IsIndexed(IsIndexedRequest) returns (google.protobuf.BoolValue);
+}
+
+// An indexing check request.
+message IsIndexedRequest {
+  // Document identifier.
+  string doc_id = 1;
+}
+
+// A message with a wrapper inside `oneof`.
+message WrappedValue {
+  // The wrapped value.
+  oneof value {
+    // String value.
+    google.protobuf.StringValue text = 1;
+  }
+}

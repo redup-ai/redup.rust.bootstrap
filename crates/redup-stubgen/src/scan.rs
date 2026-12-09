@@ -37,7 +37,25 @@ pub(crate) mod codes {
     pub(crate) const AUTH_CONFLICT: &str = "SG0109";
     /// Маркер не на своей сущности.
     pub(crate) const WRONG_ENTITY: &str = "SG0110";
+    /// Известный тип в сигнатуре RPC генерируется скаляром.
+    pub(crate) const WKT_SCALAR: &str = "SG0113";
 }
+
+/// Известные типы, которые при умолчаниях заменяются скаляром.
+///
+/// Такой тип в сигнатуре RPC превращается в `super::bool` и не компилируется. Остальные
+/// известные типы либо ведут на путь (`::prost_types::Timestamp`), либо допустимы скалярами
+/// (`()`, `::prost::alloc::string::String`), поэтому сигнатуры с ними собираются и без режима
+/// `well_known_types`.
+const WKT_SCALARS: &[&str] = &[
+    ".google.protobuf.BoolValue",
+    ".google.protobuf.DoubleValue",
+    ".google.protobuf.FloatValue",
+    ".google.protobuf.Int32Value",
+    ".google.protobuf.Int64Value",
+    ".google.protobuf.UInt32Value",
+    ".google.protobuf.UInt64Value",
+];
 
 /// Ограничение имени инструмента MCP.
 const MCP_NAME_LIMIT: usize = 64;
@@ -228,8 +246,13 @@ pub(crate) struct Scanned<'a> {
 
 /// Обходит файлы `files`, для которых есть сгенерированный код.
 ///
-/// `generated` — имена пакетов, для которых prost написал файл.
-pub(crate) fn scan<'a>(files: &'a [FileDescriptorProto], generated: &[String]) -> Scanned<'a> {
+/// `generated` — имена пакетов, для которых prost написал файл; `well_known` — известные типы
+/// генерируются локально (`json` или `well_known_types`), и сигнатуры с ними собираются.
+pub(crate) fn scan<'a>(
+    files: &'a [FileDescriptorProto],
+    generated: &[String],
+    well_known: bool,
+) -> Scanned<'a> {
     let mut scanned = Scanned {
         packages: Vec::new(),
         diagnostics: Vec::new(),
@@ -326,6 +349,7 @@ pub(crate) fn scan<'a>(files: &'a [FileDescriptorProto], generated: &[String]) -
                 &index,
                 &scanned.packages,
                 &message_index,
+                well_known,
                 &mut diagnostics,
                 &mut tool_names,
             ));
@@ -590,6 +614,7 @@ fn walk_service<'a>(
     index: &Index,
     packages: &[PackageDecl<'a>],
     messages: &HashMap<String, (usize, usize)>,
+    well_known: bool,
     diagnostics: &mut Vec<Diagnostic>,
     tool_names: &mut HashMap<String, ()>,
 ) -> ServiceDecl<'a> {
@@ -613,6 +638,7 @@ fn walk_service<'a>(
             index,
             packages,
             messages,
+            well_known,
             diagnostics,
             tool_names,
         ));
@@ -634,12 +660,16 @@ fn walk_method<'a>(
     index: &Index,
     packages: &[PackageDecl<'a>],
     messages: &HashMap<String, (usize, usize)>,
+    well_known: bool,
     diagnostics: &mut Vec<Diagnostic>,
     tool_names: &mut HashMap<String, ()>,
 ) -> MethodDecl<'a> {
     let name = method.name();
     let full_path = names::method_path(package, service, name);
     let entity = format!("rpc {package}.{service}.{name}");
+    if !well_known {
+        report_wkt_scalars(file, &entity, method, diagnostics);
+    }
     let comment = index.get(path);
     let parsed = markers::parse(&comment.leading, &comment.trailing);
     report_near_misses(file, &entity, &parsed, diagnostics);
@@ -718,6 +748,33 @@ fn walk_method<'a>(
         path: full_path,
         tool,
         auth,
+    }
+}
+
+/// Сообщает об известных типах в сигнатуре RPC, которые будут сгенерированы скалярами.
+fn report_wkt_scalars(
+    file: &str,
+    entity: &str,
+    method: &MethodDescriptorProto,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (role, found) in [
+        ("input", method.input_type()),
+        ("output", method.output_type()),
+    ] {
+        if !WKT_SCALARS.contains(&found) {
+            continue;
+        }
+        let name = found.trim_start_matches('.');
+        diagnostics.push(Diagnostic::error(
+            codes::WKT_SCALAR,
+            file,
+            entity,
+            format!(
+                "the RPC {role} {name} is generated as a scalar: \
+                 enable well_known_types in the configuration"
+            ),
+        ));
     }
 }
 
