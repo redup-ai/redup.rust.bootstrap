@@ -51,6 +51,11 @@ pub(crate) fn service_module(service: &str) -> String {
     format!("{}_server", snake(service))
 }
 
+/// Имя модуля клиента tonic: `Trial` → `trial_client`.
+pub(crate) fn client_module(service: &str) -> String {
+    format!("{}_client", snake(service))
+}
+
 /// Полный путь метода gRPC.
 pub(crate) fn method_path(package: &str, service: &str, method: &str) -> String {
     format!("/{package}.{service}/{method}")
@@ -58,7 +63,7 @@ pub(crate) fn method_path(package: &str, service: &str, method: &str) -> String 
 
 #[cfg(test)]
 mod tests {
-    use super::{package_modules, sanitize, service_module, snake, upper_camel};
+    use super::{client_module, package_modules, sanitize, service_module, snake, upper_camel};
 
     #[test]
     fn sanitizes_keywords_and_leading_digits() {
@@ -76,6 +81,7 @@ mod tests {
         assert_eq!(snake("PartHashes"), "part_hashes");
         assert_eq!(upper_camel("http2_enabled"), "Http2Enabled");
         assert_eq!(service_module("Health"), "health_server");
+        assert_eq!(client_module("Health"), "health_client");
     }
 
     #[test]

@@ -149,7 +149,7 @@ fn kind(method: &MethodDescriptorProto) -> &'static str {
 }
 
 /// Путь к трейту `GrpcService`: внешний крейт — с `::`, свой — как записан.
-fn trait_crate(configured: &str) -> String {
+pub(crate) fn trait_crate(configured: &str) -> String {
     let path = configured.trim();
     if path.starts_with("crate")
         || path.starts_with("self")

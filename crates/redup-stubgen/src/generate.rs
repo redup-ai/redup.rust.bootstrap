@@ -39,6 +39,7 @@ pub(crate) fn generate(config: &Config) -> Result<Vec<Diagnostic>, Error> {
         descriptor_name: &config.descriptor_name,
         module_name: &config.module_name,
         grpc_crate: &config.grpc_crate,
+        build_client: config.build_client,
         build_server: config.build_server,
         json: config.json,
         bytes: config.bytes,
@@ -89,6 +90,8 @@ pub(crate) struct OutputPaths<'a> {
     pub(crate) module_name: &'a str,
     /// Путь к крейту с типами сервера.
     pub(crate) grpc_crate: &'a str,
+    /// Писать клиентов.
+    pub(crate) build_client: bool,
     /// Писать серверы.
     pub(crate) build_server: bool,
     /// Писать JSON-проекцию.

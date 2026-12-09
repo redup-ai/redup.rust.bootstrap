@@ -13,6 +13,7 @@ pub mod stubgen {
             include!(concat!(env!("OUT_DIR"), "/stubgen.markers.v1.rs"));
             include!(concat!(env!("OUT_DIR"), "/stubgen.markers.v1.markers.rs"));
             include!(concat!(env!("OUT_DIR"), "/stubgen.markers.v1.manifests.rs"));
+            include!(concat!(env!("OUT_DIR"), "/stubgen.markers.v1.clients.rs"));
             include!(concat!(env!("OUT_DIR"), "/stubgen.markers.v1.services.rs"));
         }
 
