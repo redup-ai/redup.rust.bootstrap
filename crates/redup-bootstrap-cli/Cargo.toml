@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+# Не публикуется: crates.io раздаёт исходники, а `bt` будет поставляться готовым бинарником отдельно.
 publish = false
 
 [dependencies]
